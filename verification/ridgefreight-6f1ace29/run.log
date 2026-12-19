@@ -1,0 +1,26 @@
+
+> trp2-week2-delivery-harness@0.1.0 rehearse:freight
+> node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/rehearse-freight.ts
+
+Synthetic private repository https://github.com/sapphire-delivery-bot/factory-ridgefreight-6f1ace29
+Fresh workspace /tmp/freight-fresh-bs7Qzw
+Interview jo Hi Jo, regarding dispatch and assigning incoming shipments t
+Interview lei Hi Lei, regarding freight operations and publishing daily ma
+v1 caught 3 of 3
+v1 live 179bb4448a06900ad9bb87d4054cb31ce92533dd
+Interview jo Regarding the conveyor capacity reduction to 5 kg inclusive 
+Interview lei For the updated conveyor capacity limit of 5 kg inclusive (k
+v2 caught 3 of 3
+v2 live 5dbc523a887a9b5d6e9e0d08d6a0a49205db6ba8
+Verified 30 unique effects including a 24-request burst
+v1 verified 179bb4448a06900ad9bb87d4054cb31ce92533dd issue 1
+v2 verified 5dbc523a887a9b5d6e9e0d08d6a0a49205db6ba8 issue 2
+✔ DeliveryOrchestrator runs full new_product + change pipeline with holdouts, mutation checks, and git push (107695.149987ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 107731.64543

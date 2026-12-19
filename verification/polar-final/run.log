@@ -1,0 +1,23 @@
+
+> trp2-week2-delivery-harness@0.1.0 rehearse:fast
+> node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/rehearse-friday.ts
+
+Fresh workspace /tmp/polar-fresh-YXZhUf
+Interview jo What are the exact safety temperature thresholds and inspect
+Interview lei What exact events, fields, and operational policies govern c
+v1 caught 3 of 3
+v1 live 2a8fdecb0420406690da623a7312e0176b079573
+Interview jo Regarding the new maximum safe temperature of 4 C inclusive,
+Interview lei How should shift operations handle any existing lots current
+v2 caught 3 of 3
+v2 live 0cdcd918fc25f36fb172ae260bd65b17c839d9fb
+Verified 30 unique effects including a 24-request burst
+✔ DeliveryOrchestrator runs full new_product + change pipeline with holdouts, mutation checks, and git push (98178.376878ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 98191.422496

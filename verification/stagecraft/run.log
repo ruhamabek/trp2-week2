@@ -1,0 +1,22 @@
+Synthetic private repository https://github.com/sapphire-delivery-bot/factory-stagecraft-66e7b31e
+Fresh workspace /tmp/stage-fresh-5ZMc6W
+Interview jo Hi Jo, could you please provide details on the exact booking
+Interview lei Hi Lei, what are the precise operational requirements, daily
+v1 caught 3 of 3
+v1 live f28720d7feb631f0bd75a60430b954a6599c53ee
+Interview jo Jo, for the studio capacity reduction to 4 people inclusive 
+Interview lei Lei, are there any operational notices, dashboard capacity a
+v2 caught 3 of 3
+v2 live 285df9d8d6e177e7ee04c602b11df0a84c8f1629
+Verified 30 unique effects including a 24-request burst
+v1 verified f28720d7feb631f0bd75a60430b954a6599c53ee issue 1
+v2 verified 285df9d8d6e177e7ee04c602b11df0a84c8f1629 issue 2
+✔ DeliveryOrchestrator runs full new_product + change pipeline with holdouts, mutation checks, and git push (197964.98586ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 198003.965779

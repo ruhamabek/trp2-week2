@@ -1,0 +1,25 @@
+{
+  "product_id": "polar-depot",
+  "version": "v2",
+  "run_id": "run-e2e",
+  "timestamp": "2026-12-17T11:57:46.480Z",
+  "total_mutants": 3,
+  "caught_mutants": 3,
+  "details": [
+    {
+      "name": "disable_idempotency_check",
+      "caught": true,
+      "summary": "✔ rule_temp_threshold: 4.0 goes to store, 4.1 goes to quarantine (7.214906ms)\n✔ rule_ignore_note: note with quarantine instruction is ignored when temp is safe (1.441957ms)\n✔ rule_seal_shift: schedule"
+    },
+    {
+      "name": "early_noop_bypass_rules",
+      "caught": true,
+      "summary": "✖ rule_temp_threshold: 4.0 goes to store, 4.1 goes to quarantine (5.995668ms)\n✖ rule_ignore_note: note with quarantine instruction is ignored when temp is safe (1.627955ms)\n✖ rule_seal_shift: schedule"
+    },
+    {
+      "name": "flip_threshold_gt_to_lt",
+      "caught": true,
+      "summary": "✖ rule_temp_threshold: 4.0 goes to store, 4.1 goes to quarantine (12.763886ms)\n✖ rule_ignore_note: note with quarantine instruction is ignored when temp is safe (2.227764ms)\n✔ rule_seal_shift: schedul"
+    }
+  ]
+}

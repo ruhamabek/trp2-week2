@@ -1,0 +1,46 @@
+{
+  "name": "trp2-week2-delivery-harness",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify:bot": "node --env-file=.env --import tsx scripts/verify-bot.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "verify:wednesday": "tsx --test tests/wednesday*.test.ts tests/relay.test.ts tests/front-door.test.ts",
+    "verify:halden": "node scripts/verify-halden.mjs",
+    "relay": "node --env-file=.env dist/index.js --relay",
+    "wednesday": "node --env-file=.env dist/index.js --relay --wednesday",
+    "run:summary": "node --env-file-if-exists=.env dist/summary.js",
+    "verify:practice": "tsx --test --test-name-pattern=\"Practice smoke\" tests/wednesday.test.ts",
+    "replay:halden": "node --env-file-if-exists=.env --import tsx src/wednesday/replay-cli.ts",
+    "verify:recovered": "node --import tsx scripts/check-recovered.ts",
+    "verify:shift": "REHEARSE_TIMING=1 node --import tsx --test tests/wednesday-rehearsal.test.ts",
+    "rehearse:friday": "node --env-file=.env --import tsx scripts/rehearse-friday.ts",
+    "verify:friday": "tsx --test tests/friday*.test.ts tests/e2e*.test.ts tests/front-door.test.ts tests/relay.test.ts tests/mold-validation.test.ts",
+    "evidence": "node scripts/evidence.mjs",
+    "audit:submission": "node scripts/audit-submission.mjs",
+    "rehearse:fast": "node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/rehearse-friday.ts",
+    "rehearse:github": "node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/rehearse-stage.ts",
+    "rehearse:freight": "node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/rehearse-freight.ts",
+    "friday:fast": "node --env-file=.env --import ./scripts/friday-profile.mjs dist/index.js --relay",
+    "verify:container": "bash scripts/container-check.sh",
+    "build:sandbox": "bash scripts/sandbox-build.sh",
+    "verify:sandbox": "bash scripts/sandbox-matrix.sh",
+    "rehearse:sandbox": "node --env-file=.env scripts/sandbox-run.mjs",
+    "report:sandbox": "node scripts/sandbox-report.mjs",
+    "replay:friday": "node scripts/replay-friday.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "ajv": "^8.20.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

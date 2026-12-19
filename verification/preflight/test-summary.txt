@@ -1,0 +1,30 @@
+v24.19.0
+Working repository — npm test
+ℹ tests 84
+ℹ suites 0
+ℹ pass 84
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30687.888771
+Staged checkout without .env or .workdir — npm ci --ignore-scripts, npm run build, npm test
+﹣ December shift: replay with event 405 and a simulated recovered history read (0.727526ms) # Local recording absent
+﹣ latest run baseline plus hypothetical policy change and recovered service calls (0.739394ms) # Local recording absent
+﹣ local incident replay with explicit stock refusals, delayed note and simulated restored ticket (0.813276ms) # Local recording absent
+﹣ recorded relay traffic: model queueing with recorded call times (0.490083ms) # Local trace absent
+ℹ tests 84
+ℹ suites 0
+ℹ pass 80
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 4
+ℹ todo 0
+ℹ duration_ms 25812.013534
+Working repository — npm run verify:halden
+v1 trial 1/3 passed all 37 checks
+v1 trial 2/3 passed all 37 checks
+v1 trial 3/3 passed all 37 checks
+v2 trial 1/3 passed all 45 checks
+v2 trial 2/3 passed all 45 checks
+v2 trial 3/3 passed all 45 checks

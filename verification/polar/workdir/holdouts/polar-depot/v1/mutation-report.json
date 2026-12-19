@@ -1,0 +1,25 @@
+{
+  "product_id": "polar-depot",
+  "version": "v1",
+  "run_id": "run-e2e",
+  "timestamp": "2026-12-17T11:44:19.026Z",
+  "total_mutants": 3,
+  "caught_mutants": 3,
+  "details": [
+    {
+      "name": "disable_idempotency_check",
+      "caught": true,
+      "summary": "✔ rule_quarantine_threshold (7.066116ms)\n✔ rule_store_threshold (1.690268ms)\n✔ rule_ignore_note (1.275194ms)\n✔ rule_seal_shift (1.314287ms)\n✔ rule_retry_503 (4.379504ms)\n✖ rule_idempotency_enforcement"
+    },
+    {
+      "name": "flip_threshold_gt_to_lt",
+      "caught": true,
+      "summary": "✖ rule_quarantine_threshold (7.973232ms)\n✔ rule_store_threshold (1.767105ms)\n✖ rule_ignore_note (5.047224ms)\n✔ rule_seal_shift (1.85735ms)\n✔ rule_retry_503 (1.923941ms)\n✔ rule_idempotency_enforcement "
+    },
+    {
+      "name": "early_noop_bypass_rules",
+      "caught": true,
+      "summary": "✖ rule_quarantine_threshold (18.964513ms)\n✖ rule_store_threshold (2.175076ms)\n✖ rule_ignore_note (3.067318ms)\n✖ rule_seal_shift (3.935874ms)\n✖ rule_retry_503 (2.400043ms)\n✖ rule_idempotency_enforcemen"
+    }
+  ]
+}

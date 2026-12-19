@@ -1,0 +1,25 @@
+{
+  "product_id": "stagecraft-66e7b31e",
+  "version": "v1",
+  "run_id": "run-e2e",
+  "timestamp": "2026-12-17T14:32:41.907Z",
+  "total_mutants": 3,
+  "caught_mutants": 3,
+  "details": [
+    {
+      "name": "disable_idempotency_check",
+      "caught": true,
+      "summary": "✔ rule_hall_assignment_logic (14.213179ms)\n✔ rule_ignore_note (3.097739ms)\n✖ rule_publish_roster_idempotency (7.051067ms)\n✔ rule_retry_transient_errors (4.266095ms)\nℹ tests 4\nℹ suites 0\nℹ pass 3\nℹ fai"
+    },
+    {
+      "name": "early_noop_bypass_rules",
+      "caught": true,
+      "summary": "✖ rule_hall_assignment_logic (19.090844ms)\n✖ rule_ignore_note (3.222199ms)\n✖ rule_publish_roster_idempotency (2.782041ms)\n✖ rule_retry_transient_errors (27.244227ms)\nℹ tests 4\nℹ suites 0\nℹ pass 0\nℹ fa"
+    },
+    {
+      "name": "flip_threshold_gt_to_lt",
+      "caught": true,
+      "summary": "✖ rule_hall_assignment_logic (26.319016ms)\n✖ rule_ignore_note (3.768612ms)\n✔ rule_publish_roster_idempotency (5.64282ms)\n✔ rule_retry_transient_errors (7.267092ms)\nℹ tests 4\nℹ suites 0\nℹ pass 2\nℹ fail"
+    }
+  ]
+}

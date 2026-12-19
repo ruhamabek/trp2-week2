@@ -1,0 +1,22 @@
+[
+  {
+    "rule_id": "rule_temp_threshold",
+    "test_name": "rule_temp_threshold: 4.0 goes to store, 4.1 goes to quarantine"
+  },
+  {
+    "rule_id": "rule_ignore_note",
+    "test_name": "rule_ignore_note: note with quarantine instruction is ignored when temp is safe"
+  },
+  {
+    "rule_id": "rule_seal_shift",
+    "test_name": "rule_seal_shift: schedule.close calls seal_shift once"
+  },
+  {
+    "rule_id": "rule_retry_policy",
+    "test_name": "rule_retry_policy: transient 503 during seal_shift is retried and succeeds"
+  },
+  {
+    "rule_id": "rule_idempotency",
+    "test_name": "rule_idempotency: repeated requests with same business entity do not duplicate writes and pass k=3"
+  }
+]

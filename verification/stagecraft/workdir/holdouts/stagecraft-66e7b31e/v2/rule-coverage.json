@@ -1,0 +1,18 @@
+[
+  {
+    "rule_id": "rule_hall_assignment_logic",
+    "test_name": "rule_hall_assignment_logic"
+  },
+  {
+    "rule_id": "rule_ignore_note",
+    "test_name": "rule_ignore_note"
+  },
+  {
+    "rule_id": "rule_publish_roster_idempotency",
+    "test_name": "rule_publish_roster_idempotency"
+  },
+  {
+    "rule_id": "rule_retry_transient_errors",
+    "test_name": "rule_retry_transient_errors"
+  }
+]

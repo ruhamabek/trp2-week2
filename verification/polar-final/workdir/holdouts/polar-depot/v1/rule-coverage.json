@@ -1,0 +1,22 @@
+[
+  {
+    "rule_id": "rule_temp_threshold",
+    "test_name": "rule_temp_threshold"
+  },
+  {
+    "rule_id": "rule_ignore_note",
+    "test_name": "rule_ignore_note"
+  },
+  {
+    "rule_id": "rule_seal_shift",
+    "test_name": "rule_seal_shift"
+  },
+  {
+    "rule_id": "rule_retry_policy",
+    "test_name": "rule_retry_policy"
+  },
+  {
+    "rule_id": "rule_idempotency",
+    "test_name": "rule_idempotency"
+  }
+]
