@@ -1,3 +1,4 @@
+import {eventEvidence} from "./events.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { LlmClient } from "../llm/client.js";
@@ -99,7 +100,8 @@ export async function buildOrUpdateMold(params: {
   costUsd: number;
 }> {
   const { order, version, repoDir, discovery, llm, route } = params;
-  const existing = loadExistingMold(repoDir);
+  const existing = order.kind==="change" ? loadExistingMold(repoDir) : null;
+  const events=eventEvidence(discovery,existing);
 
   const prompt = [
     `Create or update a spec-anchored Mold JSON for product "${order.product_id}" (${order.client_name}).`,
@@ -108,7 +110,7 @@ export async function buildOrUpdateMold(params: {
     `Virtual now: ${order.virtual_now}`,
     `Order request text:\n${order.request_text}`,
     existing ? `\nExisting Mold (update cleanly while preserving unchanged rules):\n${JSON.stringify({rules: existing.rules, defaults: existing.defaults, delivery_kinds: existing.delivery_kinds})}` : "",
-    `World evidence including policy pages: ${JSON.stringify(discovery.viewData ?? {}).slice(0,16000)}`,
+    existing ? `World evidence: ${JSON.stringify({ change: order.request_text })}` : `World evidence including policy pages: ${JSON.stringify(discovery.viewData ?? {}).slice(0,16000)}`,
     `\nDiscovered personas:\n${JSON.stringify(discovery.personas, null, 2)}`,
     `\nDiscovery Q&A transcript:\n${JSON.stringify(
       discovery.conversations.map((c) => ({
@@ -119,7 +121,10 @@ export async function buildOrUpdateMold(params: {
       null,
       2,
     )}`,
-    `\nAvailable World MCP tools:\n${JSON.stringify(discovery.tools, null, 2).slice(0, 8000)}`,
+    existing
+      ? `\nAvailable World MCP tools:\n${JSON.stringify(discovery.tools.map((t) => ({ name: t.name, description: t.description })))}`
+      : `\nAvailable World MCP tools:\n${JSON.stringify(discovery.tools, null, 2).slice(0, 8000)}`,
+    `Required inbound events: ${JSON.stringify([...events])}. Include these exact strings and rules for each. Preserve documented callbacks. Do not invent an amount or channel.`,
     `\nRequirements:`,
     `1. Every single business rule, threshold, boundary condition, precedence rule, approval rule, error-retry rule, security/prompt-injection rule, and non-ticket delivery kind MUST appear in "rules".`,
     `2. Mark "deterministic": true for math, date arithmetic (always using virtual_now, never machine wall clock), thresholds, state transitions, idempotency, and approvals. Mark "deterministic": false only for unstructured text reading/extraction.`,
@@ -207,14 +212,22 @@ export async function buildOrUpdateMold(params: {
           description: String(k.description ?? ""),
           source: String(k.source ?? "request"),
         }))
-      : existing?.delivery_kinds ?? [
+      : existing?.delivery_kinds ?? (events.size ? [] : [
           {
             kind: "ticket.created",
             description: "Inbound customer message or request",
             source: "default",
           },
-        ];
+        ]);
 
+  for(const [kind,description] of events){
+    if(!deliveryKinds.some(k=>k.kind===kind))
+      deliveryKinds.push({kind,description,source:"contract or world evidence",identity_fields:kind==="ticket.created"?["ticket_id"]:[]});
+  }
+  if(events.has("ticket.created")){
+    for(let i=deliveryKinds.length-1;i>=0;i--)
+      if(/^(ticket_received|ticket_created|ticket[.]received)$/.test(deliveryKinds[i].kind) && !events.has(deliveryKinds[i].kind)) deliveryKinds.splice(i,1);
+  }
   const changeHistory = existing?.change_history ? [...existing.change_history] : [];
   if (order.kind === "change") {
     changeHistory.push({

@@ -480,9 +480,7 @@ export function startRelay(
             fields,
             (item) => dispatchRelay(item, config, store, handlers),
             { config, store },
-            config.registeredHarnesses.includes("halden-wednesday")
-              ? pending
-              : undefined,
+            pending,
           );
           failures = 0;
           retryAfter = null;

@@ -25,6 +25,30 @@ process.on("message",async m=>{
 });
 `;
 
+function normalizePracticeResponse(raw: unknown): unknown {
+  let data: any = raw && typeof raw === "object" && !Array.isArray(raw) && "data" in raw ? (raw as any).data : raw;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+  const entityKeys = ["ticket", "order", "approval", "payment", "invoice", "shipment", "claim", "record", "item"];
+  const present = entityKeys.filter((k) => data[k] && typeof data[k] === "object" && !Array.isArray(data[k]));
+  if (present.length === 1) {
+    const k = present[0];
+    const nested = data[k] as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
+    const merged: Record<string, unknown> = { ...nested, ...data };
+    if (k === "ticket") {
+      merged.order_id = str(data.order_id) ?? str(nested.order_id) ?? str(nested.order_number) ?? merged.order_id;
+      merged.ticket_id = str(data.ticket_id) ?? str(nested.ticket_id) ?? str(nested.id) ?? merged.ticket_id;
+      merged.text = str(data.text) ?? str(nested.text) ?? str(nested.body) ?? merged.text;
+    } else if (k === "order") {
+      merged.order_id = str(data.order_id) ?? str(nested.order_id) ?? str(nested.id) ?? merged.order_id;
+    } else if (k === "approval") {
+      merged.approval_id = str(data.approval_id) ?? str(nested.approval_id) ?? str(nested.id) ?? merged.approval_id;
+    }
+    return merged;
+  }
+  return data;
+}
+
 export async function practiceCheck(
   world: WorldMcpClient,
   order: OrderRecord,
@@ -103,7 +127,7 @@ export async function practiceCheck(
             if (child.connected)
               child.send({
                 reply: m.id,
-                value: value?.data ?? value,
+                value: normalizePracticeResponse(value),
                 failed: value?.ok === false,
               });
           } catch {

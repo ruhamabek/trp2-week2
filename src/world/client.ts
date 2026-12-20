@@ -11,21 +11,33 @@ export interface WorldToolDescriptor {
   inputSchema?: unknown;
 }
 
+function terminalReason(reason: unknown) {
+  return /run[ _-](closed|ended)/i.test(String(reason)) ? "World run closed" :
+    /401|unauthorized/i.test(String(reason)) ? "World HTTP 401 (token rejected or expired)" : "World token expired";
+}
+
+function checked(name: string, result: unknown) {
+  const value = result as {ok?:boolean; error?:unknown} | undefined;
+  const reason = JSON.stringify(value?.error);
+  if (value?.ok === false && expired(reason)) throw Error(name + ": " + terminalReason(reason));
+  return result;
+}
+
 export class WorldMcpClient {
   private readonly url: string;
   private readonly token: string;
   private session?: Client;
   private keep = false;
-  private stopped = false;
+  private stopped = "";
   private retryAt = 0;
 
   private async request<T>(fn: (client: Client) => Promise<T>, safe = true): Promise<T> {
     for (let attempt = 0; ; attempt++) {
-      if (this.stopped) throw Error("World token expired");
+      if (this.stopped) throw Error(this.stopped);
       try {
         return await this.withClient(fn);
       } catch (err) {
-        if (expired(err)) this.stopped = true;
+        if (expired(err)) this.stopped ||= terminalReason(err);
         if (this.stopped || !safe || !transient(err) || attempt >= 2) throw err;
         const wait = Math.max(this.retryAt-Date.now(), retryDelay(attempt));
         if (wait >= (remainingMs() ?? Infinity)) throw err;
@@ -58,9 +70,9 @@ export class WorldMcpClient {
     });
     const transport = new StreamableHTTPClientTransport(new URL(this.url), {
       fetch: async (url, init) => {
-        if (this.stopped) throw Error("World token expired");
+        if (this.stopped) throw Error(this.stopped);
         const res = await fetch(url, init);
-        if (res.status === 401) this.stopped = true;
+        if (res.status === 401) this.stopped = "World HTTP 401 (token rejected or expired)";
         if (!res.ok && res.headers.has("retry-after"))
           this.retryAt = Date.now()+retryDelay(0,res.headers.get("retry-after"));
         return res;
@@ -97,13 +109,14 @@ export class WorldMcpClient {
       const ms=remainingMs();
       const res = await client.callTool({ name, arguments: args }, undefined, {timeout:Math.min(ms ?? 30000, 30000)});
       const structured = res.structuredContent as {ok?:boolean; error?:unknown} | undefined;
-      if (structured?.ok === false && expired(JSON.stringify(structured.error))) throw Error("World token expired");
+      checked(name, structured);
       if (res.isError) {
         const errText = Array.isArray(res.content)
           ? res.content
               .map((c) => ("text" in c && typeof c.text === "string" ? c.text : JSON.stringify(c)))
               .join("\n")
           : JSON.stringify(res);
+        if (expired(errText)) throw Error(name + ": " + terminalReason(errText));
         if(name==="payments_replacement"){
           let detail:unknown;
           try { detail=JSON.parse(errText) } catch {detail=errText.trim()}
@@ -119,11 +132,13 @@ export class WorldMcpClient {
           .filter((c): c is { type: "text"; text: string } => c.type === "text" && typeof c.text === "string")
           .map((c) => c.text);
         if (textParts.length === 1) {
+          let parsed: unknown;
           try {
-            return JSON.parse(textParts[0]);
+            parsed = JSON.parse(textParts[0]);
           } catch {
             return textParts[0];
           }
+          return checked(name, parsed);
         }
         if (textParts.length > 1) return textParts.join("\n");
       }

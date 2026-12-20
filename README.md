@@ -31,6 +31,18 @@ npm run friday:fast
 
 The first command checks identity only. The second starts a single polling worker from `dist/`. Rebuild after source edits. Stop any other worker using the same key. Check endpoint health and run the Factory contract-check rehearsal through this endpoint before starting Larkspur Pantry. Keep the worker online through close and mark the chosen run in Sim Hours. The instructor removed the separate sandbox evaluation.
 
+## Local Factory replay
+
+Run `npm run replay:factory` with the Friday Gemini configuration. It uses model quota. Git pushes go to a temporary local repository and world calls go to a local MCP server. No Sim Hours attempt is created.
+
+The fixture reuses the Factory order, stakeholder answer, tool schemas, ticket responses and delivery sequence. Balances, credentials and the schedule payload are synthetic. It checks the two releases, duplicates, one refund and reply per ticket, the v2 approval post and the scheduled response. The default run waits for each build before delivering.
+
+For a local regression check using the December 19 product tags from the 73-point run, run the following from the original workspace with those tags in `.workdir/products`. This copies both releases into a temporary repository and replaces their runtime with the current template. It simulates the recorded change duration and concurrent delivery arrival times. The empty structured content envelope is a compatibility test since the debrief only records the service result.
+
+```bash
+REPLAY_PRODUCT=contract-check-shop-fe45bd17 REPLAY_ENVELOPE=empty REPLAY_TIMING=1 node --import tsx scripts/replay-factory.ts
+```
+
 ## Registered routes
 
 [Friday profile](scripts/friday-profile.mjs) sets the following Gemini models for the two coding harnesses registered in [config](src/config.ts).

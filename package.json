@@ -15,6 +15,7 @@
     "wednesday": "node --env-file=.env dist/index.js --relay --wednesday",
     "run:summary": "node --env-file-if-exists=.env dist/summary.js",
     "verify:practice": "tsx --test --test-name-pattern=\"Practice smoke\" tests/wednesday.test.ts",
+    "replay:larkspur": "node --import tsx scripts/replay-box.ts",
     "replay:halden": "node --env-file-if-exists=.env --import tsx src/wednesday/replay-cli.ts",
     "verify:recovered": "node --import tsx scripts/check-recovered.ts",
     "verify:shift": "REHEARSE_TIMING=1 node --import tsx --test tests/wednesday-rehearsal.test.ts",
@@ -31,6 +32,7 @@
     "verify:sandbox": "bash scripts/sandbox-matrix.sh",
     "rehearse:sandbox": "node --env-file=.env scripts/sandbox-run.mjs",
     "report:sandbox": "node scripts/sandbox-report.mjs",
+    "replay:factory": "node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/replay-factory.ts",
     "replay:friday": "node scripts/replay-friday.mjs"
   },
   "dependencies": {

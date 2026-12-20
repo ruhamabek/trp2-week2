@@ -1,0 +1,51 @@
+Factory check 01a28fab-61aa-73cc-99e7-1529b92e86d3
+The two helpdesk_get_ticket results match the service result hashes recorded in scripts/factory-replay.json.
+The original live MCP envelope was not retained. The service transport, payment balances and write responses are simulated.
+The replay fetches local release tags into a temporary repository, updates runtime and builder money helper, and tests duplicate writes and release routing.
+REPLAY_PRODUCT=contract-check-shop-9d13fa93 REPLAY_ENVELOPE=service REPLAY_TIMING=1 node --import tsx scripts/replay-factory.ts
+
+Timed replay
+Recorded source 61cea133df265bd9409fe68b41c04861669774af
+CK-1 handled v1
+CK-1 handled v1
+Direct retry passed and detected disabled duplicate protection 1
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+Recorded source 13cfb10ae4cb1afbefbee112d373653317149b25
+Received during change schedule-1 returned at 33160 ms
+Received during change CK-2 returned at 33347 ms
+CK-2 handled v2
+schedule-1 handled v2
+Direct retry passed and detected disabled duplicate protection 2
+Verified releases/replay-shop/v2 [ 'payments_refund', 'helpdesk_reply', 'teamchat_post' ]
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 36272.090569
+Local capture round trip
+CK-1 handled v1
+CK-1 handled v1
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+CK-2 handled v2
+schedule-1 handled v2
+Verified releases/replay-shop/v2 [ 'payments_refund', 'helpdesk_reply', 'teamchat_post' ]
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3148.804063
+Full suite
+ℹ tests 92
+ℹ suites 0
+ℹ pass 92
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 31202.382383

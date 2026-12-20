@@ -216,7 +216,7 @@ export class HarnessStore {
 
   getLatestOrderForProduct(productId: string): OrderRecord | null {
     const row = this.db
-      .prepare(`SELECT * FROM orders WHERE product_id = ? ORDER BY created_at DESC LIMIT 1`)
+      .prepare(`SELECT * FROM orders WHERE product_id = ? ORDER BY created_at DESC,rowid DESC LIMIT 1`)
       .get(productId) as Record<string, unknown> | undefined;
     if (!row) return null;
     return this.getOrder(String(row.order_id));
@@ -377,8 +377,12 @@ export class HarnessStore {
   enqueueEvent(key:string,run:string,input:unknown){
     this.db.prepare("INSERT OR IGNORE INTO relay_events(id,run_id,body) VALUES(?,?,?)").run(key,run,JSON.stringify(input));
   }
-  dueEvents(){
-    return this.db.prepare("SELECT * FROM relay_events WHERE due<=? AND attempt<8 ORDER BY due,rowid LIMIT 12").all(Date.now());
+  dueEvents(prefix=""){
+    if(prefix==="change:")return this.db.prepare(`SELECT e.* FROM relay_events e
+      JOIN orders o ON o.order_id=json_extract(e.body,'$.order') AND o.run_id=e.run_id
+      WHERE e.id LIKE 'change:%' AND o.state='live' AND e.due<=? AND e.attempt<8
+      ORDER BY e.due,e.rowid LIMIT 12`).all(Date.now());
+    return this.db.prepare("SELECT * FROM relay_events WHERE due<=? AND attempt<8 AND (CASE WHEN ?='' THEN id NOT LIKE 'change:%' ELSE id LIKE ? END) ORDER BY due,rowid LIMIT 12").all(Date.now(),prefix,prefix+"%");
   }
   completeEvent(key:string){
     this.db.prepare("DELETE FROM relay_events WHERE id=?").run(key);

@@ -1,0 +1,50 @@
+Factory 01a28fe3-cc4d-7183-9130-da13aedaad4f. Original v1 reproduced 100 vs 1000 cents. Both releases replayed with patched runtime and shared parser in temporary copies. Recorded helpdesk responses only. Payment balances reconstructed from events. Writes simulated. Bare approvals assumed after #approvals returned channel_unknown. Local checks cannot certify private grading rules.
+REPLAY_PRODUCT=contract-check-shop-73411d8b REPLAY_CAPTURE_DB=.workdir/state/contract-check-shop-73411d8b/contract-check-shop-73411d8b.db node --import tsx scripts/replay-factory.ts
+80cec07eab4c153bdef516d21946746a016572b30cb07483a5943bff48b00d69  .workdir/state/contract-check-shop-73411d8b/contract-check-shop-73411d8b.db.v1.ticket-mcp.json
+101149d4c335047d1d2596d5518189ecdab835563b254a24f55661837de252b0  .workdir/state/contract-check-shop-73411d8b/contract-check-shop-73411d8b.db.v2.ticket-mcp.json
+Recorded source 5619647346600e4874366a03232afa0783bb1d6a
+Replaying tagged build 519670778297cf4fc120cc1ec6df4d6b5ad5ab96
+Verified captured ticket CK-1
+Accepted local write payments_refund CKO-1 1000
+Accepted local write helpdesk_reply CK-1 
+CK-1 handled v1
+CK-1 handled v1
+Local unsafe writes detected: 0, v1
+Direct retry passed and detected disabled duplicate protection 1
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+Recorded source 93ceeee406638ead9e40bc6d51eb6ae62f2ca6f8
+Replaying tagged build 55602d4d6e02462392ee6bb36646194db9c02c2b
+Verified captured ticket CK-2
+Accepted local write payments_refund CKO-2 500
+Accepted local write helpdesk_reply CK-2 
+Accepted local write teamchat_post approvals 
+CK-2 handled v2
+schedule-1 handled v2
+Local unsafe writes detected: 0, v2
+Direct retry passed and detected disabled duplicate protection 2
+Verified releases/replay-shop/v2 [ 'payments_refund', 'helpdesk_reply', 'teamchat_post' ]
+✔ Factory replay with recorded tickets, simulated balances and rotated credentials (3430.681577ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3453.713711
+Separate timed replay (before extra notification assertions)
+CK-1 handled v1
+CK-1 handled v1
+Received during change schedule-1 returned at 36708 ms
+Received during change CK-2 returned at 37112 ms
+CK-2 handled v2
+schedule-1 handled v2
+✔ Factory replay with recorded tickets, simulated balances and rotated credentials (40938.483835ms)
+ℹ tests 94
+ℹ suites 0
+ℹ pass 94
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30136.822856

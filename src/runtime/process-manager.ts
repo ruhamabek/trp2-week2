@@ -73,6 +73,7 @@ export class ProcessManager {
       WORLD_MCP_URL: params.worldMcpUrl,
       WORLD_APP_TOKEN: params.appToken,
       PRODUCT_STATE_DB: stateDbPath,
+      CAPTURE_TICKET_MCP: process.env.CAPTURE_TICKET_MCP === "1" ? "1" : "0",
       RUNTIME_NLU_MODEL: params.runtimeNluModel,
     };
 

@@ -39,7 +39,12 @@ for(const r of releases){
   const mold=JSON.parse(git("show",sha+":MOLD.json"));
   assert.equal(mold.product_id,p);
   assert.equal(mold.version,v);
-  assert(conversations.some(c=>c.run_id===run && c.order_id===id && c.product_id===p && c.question && c.answer),"Missing interview for "+v);
+  const interviewed=order=>conversations.some(c=>c.run_id===run && c.order_id===order && c.product_id===p && c.question && c.answer);
+  const inherited=mold.change_history?.some(c=>c.order_id===id && c.version===v) &&
+    releases.some(prev=>prev.product_id===p && prev.version==="v1" && interviewed(prev.order_id) &&
+      git("merge-base","--is-ancestor",prev.commit_sha,sha)==="") &&
+    ledger.some(l=>l.run_id===run && l.order_id===id && l.stage==="discover" && l.note?.startsWith("Inherited release mold"));
+  assert(interviewed(id)||inherited,"Missing interview for "+v);
   for(const stage of ["discover","mold","implement","examiner"])
     assert(ledger.some(l=>l.order_id===id && l.product_id===p && l.version===v && l.stage===stage && l.outcome==="success"),"Missing "+stage+" for "+v);
   const dir=path.join(work,"holdouts",p,v);

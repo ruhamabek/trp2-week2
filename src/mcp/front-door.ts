@@ -236,15 +236,34 @@ export function createFrontDoorMcpServer(
       const result = await store.runWebhookOnce(JSON.stringify(["request",run,input.product_id,input.request_id]),
         async () => ({...await handlers.onDeliver(input)})) as unknown as Awaited<ReturnType<typeof handlers.onDeliver>>;
       const order = store.getLatestOrderForProduct(input.product_id);
-      store.saveDelivery({
-        run_id: order?.run_id ?? "unknown-run",
-        product_id: input.product_id,
-        request_id: input.request_id,
-        kind: input.kind,
-        virtual_now: input.virtual_now,
-        result,
-        duration_ms: Date.now() - started,
-      });
+      const isTransientError =
+        result.status === "rejected" &&
+        /^App worker HTTP 5\d\d:/.test(result.summary ?? "");
+      if (!isTransientError) {
+        store.saveDelivery({
+          run_id: order?.run_id ?? "unknown-run",
+          product_id: input.product_id,
+          request_id: input.request_id,
+          kind: input.kind,
+          virtual_now: input.virtual_now,
+          result,
+          duration_ms: Date.now() - started,
+        });
+      } else {
+        store.appendDeliveryLog({
+          timestamp: new Date().toISOString(),
+          run_id: order?.run_id ?? "unknown-run",
+          product_id: input.product_id,
+          request_id: input.request_id,
+          kind: input.kind,
+          virtual_now: input.virtual_now,
+          served_by_version: result.served_by_version,
+          status: result.status,
+          duration_ms: Date.now() - started,
+          cached_repeat: false,
+          summary: result.summary,
+        });
+      }
 
       return formatToolResult(result as unknown as Record<string, unknown>);
     }),

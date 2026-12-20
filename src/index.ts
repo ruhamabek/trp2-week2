@@ -1,3 +1,4 @@
+import {cutover} from "./runtime/cutover.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { wednesday } from "./wednesday/harness.js";
@@ -51,6 +52,8 @@ const orchestrator = new DeliveryOrchestrator({
 
 const interim = process.argv.includes("--wednesday");
 if (interim) config.registeredHarnesses = ["halden-wednesday"];
+const changeQueue=interim?undefined:cutover(store,id=>processManager.getActiveSummary()[id],input=>processManager.deliver(input),
+ run=>llm.guard.isKilled(run)||existsSync(path.join(config.workdir,"STOP-"+encodeURIComponent(run))));
 const handlers: FrontDoorHandlers = interim
   ? wednesday(store, undefined, process.argv.includes("--relay"))
   : {
@@ -72,18 +75,7 @@ const handlers: FrontDoorHandlers = interim
         )
           orchestrator.enqueueOrder(order, publicId);
       },
-      onDeliver: async (input) => {
-        const run = store.getLatestOrderForProduct(input.product_id)?.run_id;
-        if (
-          run &&
-          (llm.guard.isKilled(run) ||
-            existsSync(
-              path.join(config.workdir, "STOP-" + encodeURIComponent(run)),
-            ))
-        )
-          throw Error("Run stopped by operator");
-        return processManager.deliver(input);
-      },
+      onDeliver: input=>changeQueue!.deliver(input),
       getHealthInfo: () => ({
         active_products: processManager.getActiveSummary(),
       }),
@@ -110,6 +102,7 @@ if (!interim && process.argv.includes("--relay")) {
 
 async function shutdown(signal: string): Promise<void> {
   console.log(`Received ${signal}, shutting down...`);
+  await changeQueue?.close();
   await processManager.stopAll();
   await frontDoor.close();
   meter?.server.close();

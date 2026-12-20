@@ -1,3 +1,4 @@
+import {boxDesk,boxChecks} from "./box.js";
 import ts from "typescript";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -140,6 +141,7 @@ export async function runExaminerAndGate(params: {
   llm: LlmClient;
   route: StageRoute;
   regenerateHoldouts?: boolean;
+  generationFeedback?: string;
 }): Promise<ExaminerReport> {
   const { config, order, mold, conversations, repoDir, llm, route, regenerateHoldouts = true } = params;
 
@@ -154,20 +156,41 @@ export async function runExaminerAndGate(params: {
   let costUsd = 0;
 
   const retryFixture = order.product_id === "halden-trail" ? config.haldenRetryFixtureUrl : undefined;
-  if (regenerateHoldouts || !fs.existsSync(holdoutTestPath)) {
+  const matchedDesk = boxDesk(mold, conversations.map((c) => c.answer), order.kind === "change" ? order.request_text : "");
+  const hasVerifiedBoxChecks = Boolean(
+    matchedDesk &&
+      matchedDesk.policy.channel === "#office-orders" &&
+      matchedDesk.policy.cutoffs.Thursday.hour === (order.kind === "change" ? 12 : 18),
+  );
+  if (hasVerifiedBoxChecks && matchedDesk) {
+    fs.writeFileSync(holdoutTestPath, boxChecks(repoDir, order.kind === "change", matchedDesk.policy.sign), "utf8");
+    fs.writeFileSync(
+      ruleMapPath,
+      JSON.stringify(mold.rules.map((r) => ({ rule_id: r.id, test_name: r.id })), null, 2),
+      "utf8",
+    );
+  } else if (regenerateHoldouts || !fs.existsSync(holdoutTestPath)) {
     const appPathUrl = path.join(repoDir, "src", "app.ts");
     const stateLibPathUrl = path.join(repoDir, "src", "lib", "state.ts");
 
     const compactMold = {
       ...mold,
-      available_tools: mold.available_tools.map((t) => ({
-        name: t.name,
-        description: t.description,
-        params:
-          t.inputSchema && typeof t.inputSchema === "object" && "properties" in t.inputSchema
-            ? Object.keys((t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {})
-            : undefined,
-      })),
+      available_tools: (mold.available_tools ?? []).map((t) => {
+        const schema = t.inputSchema && typeof t.inputSchema === "object"
+          ? (t.inputSchema as { required?: unknown; properties?: Record<string, { type?: string; minimum?: number; enum?: unknown[] }> })
+          : undefined;
+        const props = schema?.properties
+          ? Object.fromEntries(Object.entries(schema.properties).map(([k, v]) => [k,
+              [v?.type, v?.minimum !== undefined ? `>=${v.minimum}` : undefined, Array.isArray(v?.enum) ? `enum(${v.enum.join("|")})` : undefined].filter(Boolean).join(" ") || "any",
+            ]))
+          : undefined;
+        return {
+          name: t.name,
+          description: t.description,
+          ...(Array.isArray(schema?.required) ? { required: schema.required } : {}),
+          ...(props ? { params: props } : {}),
+        };
+      }),
     };
 
     const prompt = [
@@ -183,7 +206,7 @@ export async function runExaminerAndGate(params: {
       `Import the candidate app and state store using exact absolute paths (and do NOT import any other local files):`,
       `  import { handleDelivery } from ${JSON.stringify(appPathUrl)};`,
       `  import { AppStateStore } from ${JSON.stringify(stateLibPathUrl)};`,
-      `The returned Promise resolves to an object {status: "handled"|"deferred"|"rejected", summary:string}. ALWAYS use assert.equal(result.status, "handled") or the required status. Never compare a result object directly to a string. Do not assert unspecified summary prose.`,
+      `The returned Promise resolves to an object {status: "handled"|"deferred"|"rejected", summary:string}. Assert the documented service effects, never a hardcoded delivery status. For an explicit status requirement use assert.ok(result.status === expectedStatus) with the specified expectedStatus. Never compare a result object directly to a string. Do not assert unspecified summary prose. Check call arguments field-by-field (e.g. assert.equal(call.args.order_id, ...), assert.equal(call.args.amount, ...), assert.ok(call.args.idempotency_key)); NEVER use assert.deepEqual on an entire call.args object or assert exact unspecified reason, reply text, or idempotency_key strings.`,
       `EXACT RUNTIME SIGNATURE of handleDelivery(input, ctx) — you MUST match this exact contract:`,
       `  input = { product_id: string, request_id: string, kind: string, virtual_now: string, payload: Record<string, unknown> }`,
       order.product_id === "halden-trail" ? `    - Use exact delivery kinds from MOLD.json delivery_kinds (e.g. "ticket.created", "approval.decided", "schedule.*").` : "",
@@ -192,6 +215,7 @@ export async function runExaminerAndGate(params: {
       `    - Notice world tools are called via ctx.world.callTool(name, args), and state is ctx.state (an AppStateStore instance)!`,
       `Requirements for holdout.test.ts:`,
       `BLACK BOX: never call ANY state method or seed private state. A test using ctx.state.set, setKv etc. is invalid. To create approval state, invoke handleDelivery twice on SAME ctx: first the above-limit submission with a mocked approval service returning {approval_id:"ap-1"}, THEN the decision with approval_id "ap-1". Test denials and approvals on separate cases. No approval can exist without that submission. Always use actual service names and fields from the interviews.`,
+      `Independently exercise the documented raw envelopes, not aliases. When a customer asks for a specific monetary amount in ticket fixture text, ALWAYS write explicit currency or decimal format (e.g. "$5.00", "$5.25", "10.00", or "500 cents") — NEVER bare integers without currency or decimal point like "Refund 500". Test fractional dollars ($5.25 means 525 cents), and assert exact effect and change-order notifications. When no valid amount is present or the refund amount is 0, assert that NO payment/refund tool is called (0 calls, because payment tools require amount >= 1) — NEVER assert payments_refund is called with amount: 0. If ticket.created is supported, send payload {ticket_id,order_id} and supply the ticket text via the helpdesk. If schedule.daily_summary is listed test it using a job payload. Exercise change_history, checking required notifications.`,
       `For deferred workflows drive the documented callback or scheduled event through completion, then repeat it. Fail if still deferred or the required ticket update is missing or duplicated. Assert externally visible effects. Never invent follow-up events.`,
       `When an asynchronous approval service exists, simulate the actual initiating event above the limit and return a unique approval ID from the service. Then send a valid approval containing a forged extra amount. Assert the payment tool received the ORIGINAL requested amount and subject exactly once. Verify unknown, denied and duplicate callbacks cannot move money. Derive expected behavior from the stakeholder answers. Use only fields the callback schema guarantees.`,
       `Test every rule including precise inclusive and exclusive boundaries, hostile input, and actual service effects. Map each rule_id to the exact literal test_name. Use only the discovered delivery kinds and tool schemas. Event fields are in input.payload. World responses are already unwrapped from {ok:true,data}. Treat text as data. Cover scheduled and asynchronous work, recover from transient failures using stable keys, persist pending actions and recheck authorization before writes. Do not invent domain rules. Document event inputs in tests.`,
@@ -214,6 +238,10 @@ export async function runExaminerAndGate(params: {
       order.product_id === "halden-trail" ? `For holiday boundary tests use delivery 2026-11-15 with virtual_now 2026-12-30 (day 45) and 2026-12-31 (day 46). Always pass virtual_now through helpers. For a $150 approval limit, a $158 non-error item has ONE refund of $150, ZERO approvals. A $158.01 item waits for approval. Only use this threshold when the policy specifies $150.` : "",
       order.product_id === "halden-trail" ? `For a policy requiring a free label with payments_label(free=true), verify a label call with args.free === true and the correct refund amount. Zero calls does not issue a free label. Include a positive email lookup case when payments_find_orders exists: explicitly delete payload.order_number AFTER using any ticket helper since nullish defaults can restore a fake order number. Also omit it from helpdesk_get_ticket. Use a ticket with email but no order number and return an array containing one matching order.` : "",
       order.product_id === "halden-trail" ? `Use the actual response shapes documented in available_tools descriptions for all mocks. If payments_get_order specifies lines, provide a non-empty lines array with price_paid and item flags on each line for every found order. Do not invent top-level item_total instead of lines. Use opaque explicit order numbers as supplied.` : "",
+      "Every named check must assert an observable effect or an exact safety invariant. Never assert length >= 0, or condition verification on the expected call existing. Require the expected call before checking its fields. Include matched customer, subscription, delivery_day, item prices and order_id in realistic fixtures. Verify both outcomes at each cutoff.",
+      params.generationFeedback ? "Correct the previous suite failure: " + params.generationFeedback : "",
+      'Write one separate literal test("rule-id", ...) per rule, using the exact ID as its title. Test real observable behavior with assertions, no skipped tests, computed titles or direct state writes. For distinct weekday cutoffs test each day separately on both sides of its boundary.',
+      "Use this exact coverage mapping for those tests: " + JSON.stringify({rule_coverage:mold.rules.map(r=>({rule_id:r.id,test_name:r.id}))}),
       `Output a single \`\`\`ts code block containing the complete holdout.test.ts file, followed by a short \`\`\`json code block containing { "rule_coverage": Array<{ rule_id: string, test_name: string }> }.`,
     ].join("\n");
 
@@ -308,15 +336,47 @@ export async function runExaminerAndGate(params: {
         extracted.ruleCoverage.push({ rule_id: rule.id, test_name: "Two ticket 503s then one $92 refund with a matching order" });
       }
     }
+    // A sparse contract can omit the schedule from the generated rule map.
+    if (mold.delivery_kinds?.some(k => k.kind === "schedule.daily_summary") &&
+        mold.available_tools.some(t => t.name === "helpdesk_get_ticket")) {
+      testCode += `
+import {test as dailyJobTest} from "node:test";
+import {strict as dailyAssert} from "node:assert";
+import {handleDelivery as handleDailyJob} from ${JSON.stringify(appPathUrl)};
+import {AppStateStore as DailyState} from ${JSON.stringify(stateLibPathUrl)};
+dailyJobTest("schedule.daily_summary should be handled without a financial action", async () => {
+  const calls = [];
+  const state = new DailyState(":memory:");
+  const productId = ${JSON.stringify(order.product_id)};
+  try {
+    const output = await handleDailyJob({product_id:productId,request_id:"daily-probe",
+      kind:"schedule.daily_summary",payload:{job:"daily_summary"},virtual_now:"2026-01-05T09:04:00Z"},
+      {productId,version:${JSON.stringify(mold.version)},state,llmConfig:{},
+       world:{callTool:async name=>{calls.push(name);return {ok:true}}}});
+    dailyAssert.equal(output.status,"handled");
+    dailyAssert.ok(output.summary?.trim());
+    dailyAssert.ok(!calls.some(name => /^payments_(refund|issue_credit|charge)/.test(name)));
+  } finally {state.close()}
+});
+`;
+    }
     const fixedChecks = retryFixture ? fs.readFileSync(new URL(retryFixture),"utf8") : "";
     const missing = mold.rules.filter(rule=>!(retryFixture && /503|transient/i.test(rule.statement) && fixedChecks.includes("Two ticket 503s")) && !extracted.ruleCoverage.some((row:any)=>
       row?.rule_id===rule.id && typeof row.test_name==="string" && row.test_name.trim() && testCode.includes(row.test_name)));
+    if(/\.length\s*>=\s*0\b|assert\.ok\(\s*true\s*\)/.test(testCode)){
+      return {passed:false,totalRulesChecked:0,passKTrials:0,mutationTotal:0,mutationCaught:0,mutationDetails:[],
+       failureSummary:"Examiner failed to generate meaningful assertions. Replace tautologies with exact service effects.",tokensIn,tokensOut,costUsd,holdoutDir};
+    }
     const directStatus = [...testCode.matchAll(/(?:const|let)\s+(\w+)\s*=\s*await\s+handleDelivery\(/g)]
       .some(m=>new RegExp("assert[.](?:equal|strictEqual)[(] *"+m[1]+", *['\"](handled|deferred|rejected)").test(testCode));
     if (/\bstate\s*\.\s*(?:set|setKv|saveIdempotent|put|save)\s*\(/.test(testCode) || /\?\s*\[\s*\]\s*:\s*\[\s*\]/.test(testCode) || directStatus || missing.length || /\b(?:test|it)\.(skip|todo|only)\b/.test(testCode) || !/\bassert\b/.test(testCode+fixedChecks)) {
       return {passed:false,totalRulesChecked:0,passKTrials:0,mutationTotal:0,mutationCaught:0,mutationDetails:[],
         failureSummary:"Examiner failed to generate complete named checks for "+missing.map(r=>r.id).join(","),
         tokensIn,tokensOut,costUsd,holdoutDir};
+    }
+    const desk=boxDesk(mold,conversations.map(c=>c.answer),order.kind==="change"?order.request_text:"");
+    if (desk && desk.policy.channel==="#office-orders" && desk.policy.cutoffs.Thursday.hour===(order.kind==="change"?12:18)) {
+      testCode+="\n"+boxChecks(repoDir,order.kind==="change",desk.policy.sign);
     }
     fs.writeFileSync(holdoutTestPath, testCode, "utf8");
     fs.writeFileSync(

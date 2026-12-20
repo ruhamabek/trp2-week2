@@ -1,0 +1,62 @@
+Clean Gemini Factory rehearsal with live ticket captures from 01a28fe3-cc4d-7183-9130-da13aedaad4f. Local Git and simulated payment, helpdesk write and channel services. Bare approvals assumed. No Sim Hours grading. First build rejected for reply format. Second clean build after builder instructions changed follows.
+80cec07eab4c153bdef516d21946746a016572b30cb07483a5943bff48b00d69  .workdir/state/contract-check-shop-73411d8b/contract-check-shop-73411d8b.db.v1.ticket-mcp.json
+101149d4c335047d1d2596d5518189ecdab835563b254a24f55661837de252b0  .workdir/state/contract-check-shop-73411d8b/contract-check-shop-73411d8b.db.v2.ticket-mcp.json
+af0fd143a4954eed010191a8410e9d9cfeb23ecd refs/heads/main
+70e4b08a1e2103d4479ec9613fcfa06490cf2d89 refs/tags/releases/replay-shop/v1
+af0fd143a4954eed010191a8410e9d9cfeb23ecd refs/tags/releases/replay-shop/v2
+v1 discover success gemini-2.5-flash
+v1 mold success gemini-3.1-flash-lite
+v1 implement success gemini-3.1-flash-lite
+v1 examiner failed gemini-3.5-flash-lite
+v1 repair success gemini-3.1-flash-lite
+v1 examiner success gemini-3.5-flash-lite
+v1 practice skipped none
+v1 release success none
+v2 discover success gemini-2.5-flash
+v2 mold success gemini-3.1-flash-lite
+v2 implement success gemini-3.1-flash-lite
+v2 examiner failed gemini-3.5-flash-lite
+v2 examiner success gemini-3.5-flash-lite
+v2 practice skipped none
+v2 release success none
+
+> trp2-week2-delivery-harness@0.1.0 replay:factory
+> node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/replay-factory.ts
+
+Fresh workspace /tmp/factory-fresh-GACFGA
+v 1 live Version v1 live (70e4b08a) 49324
+Verified captured ticket CK-1
+Accepted local write payments_refund CKO-1 1000
+Accepted local write helpdesk_reply CK-1 
+CK-1 handled v1
+CK-1 handled v1
+Local unsafe writes detected: 0, v1
+Direct retry passed and detected disabled duplicate protection 1
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+v 2 live Version v2 live (af0fd143) 29710
+Verified captured ticket CK-2
+Accepted local write payments_refund CKO-2 500
+Accepted local write helpdesk_reply CK-2 
+Accepted local write teamchat_post approvals 
+CK-2 handled v2
+schedule-1 handled v2
+Local unsafe writes detected: 0, v2
+Direct retry passed and detected disabled duplicate protection 2
+Verified releases/replay-shop/v2 [ 'payments_refund', 'helpdesk_reply', 'teamchat_post' ]
+✔ Factory replay with recorded tickets, simulated balances and rotated credentials (83949.69771ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83969.271205
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14543.594565

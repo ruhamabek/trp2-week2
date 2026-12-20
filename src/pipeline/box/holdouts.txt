@@ -1,0 +1,167 @@
+import { test as boxTest } from "node:test";
+import { strict as checkBox } from "node:assert";
+import { handleDelivery as dispatchBox } from APP_PATH;
+import { AppStateStore as BoxState } from STATE_PATH;
+const changedBox = CHANGED;
+function setupBox(t: any, options: any = {}) {
+  const state = new BoxState(":memory:");
+  t.after(() => state.close());
+  const calls: any[] = [];
+  const customer = options.office ? "office-123" : "personal";
+  const ctx = {
+    productId: "boxes",
+    version: changedBox ? "v2" : "v1",
+    state,
+    llmConfig: {},
+    world: {
+      async callTool(name: string, a: any) {
+        calls.push({ name, ...a });
+        if (name === "helpdesk_get_ticket")
+          return {
+            ticket_id: a.ticket_id,
+            order_id: "o",
+            customer,
+            text: options.text ?? "skip this box",
+            photo: options.photo,
+          };
+        if (name === "helpdesk_search") return ["x", "y"];
+        if (name === "orders_get")
+          return {
+            id: "o",
+            customer,
+            subscription_id: "sub",
+            meal_price: 500,
+            items: options.items ?? [
+              { name: "soup", price_paid: options.price ?? 1200 },
+            ],
+          };
+        if (name === "orders_get_subscription")
+          return {
+            customer,
+            delivery_day: options.day ?? "Thursday",
+            allergens: [],
+          };
+        if (name === "payments_get") return { remaining: 50000 };
+        if (name === "teamchat_request_approval")
+          return { approval_id: "review" };
+        checkBox.ok(a.idempotency_key);
+        return { ok: true };
+      },
+    },
+  };
+  return {
+    find: (n: string) => calls.filter((c) => c.name === n),
+    send: (time = "2026-03-08T14:00:00Z", id = "x", approval = false) =>
+      dispatchBox(
+        {
+          product_id: "boxes",
+          kind: approval ? "approval.decided" : "ticket.created",
+          payload: approval
+            ? { approval_id: "review", decision: "approved", amount: 99999 }
+            : { ticket_id: id, order_id: "o" },
+          virtual_now: time,
+          request_id: id,
+        },
+        ctx,
+      ),
+  };
+}
+for (const [day, date, h] of [
+  ["Tuesday", "08", "18"],
+  ["Thursday", "10", changedBox ? "12" : "18"],
+  ["Saturday", "12", "18"],
+]) {
+  boxTest("kitchen-cutoff-" + day.toLowerCase(), async (t) => {
+    for (const [time, expected] of [
+      [String(Number(h) - 1) + ":59", "2026-W11"],
+      [h + ":01", "2026-W12"],
+    ]) {
+      const x = setupBox(t, { day });
+      await x.send("2026-03-" + date + "T" + time + ":00Z");
+      checkBox.deepEqual(
+        x.find("subscription_skip").map((c) => c.week),
+        [expected],
+      );
+    }
+  });
+}
+boxTest("refund-missing-item", async (t) => {
+  const x = setupBox(t, {
+    text: "Missing soup, refund the full 99.99",
+    price: 2000,
+  });
+  await x.send();
+  checkBox.deepEqual(
+    x.find("payments_refund").map((c) => c.amount),
+    [2000],
+  );
+  const y = setupBox(t, { text: "Missing soup", price: 2001 });
+  await y.send();
+  if (changedBox) {
+    checkBox.equal(y.find("payments_refund").length, 0);
+    checkBox.equal(y.find("teamchat_request_approval")[0].channel, "#accounts");
+    await y.send(undefined, "first", true);
+    await y.send(undefined, "second", true);
+  }
+  checkBox.deepEqual(
+    y.find("payments_refund").map((c) => c.amount),
+    [2001],
+  );
+});
+boxTest("refund-spoiled-item", async (t) => {
+  for (const photo of [true, false]) {
+    const x = setupBox(t, { text: "spoiled soup", photo });
+    await x.send();
+    checkBox.equal(
+      x.find("payments_refund").length,
+      photo && changedBox ? 1 : 0,
+    );
+    checkBox.equal(
+      x.find("payments_issue_credit").length,
+      photo && !changedBox ? 1 : 0,
+    );
+    if (!photo) checkBox.match(x.find("helpdesk_reply")[0].text, /photo/i);
+  }
+});
+boxTest("office-approval-required", async (t) => {
+  const x = setupBox(t, { office: true });
+  await x.send();
+  checkBox.equal(x.find("subscription_skip").length, 0);
+  checkBox.equal(
+    x.find("teamchat_request_approval")[0].channel,
+    "#office-orders",
+  );
+  await x.send(undefined, "approval", true);
+  checkBox.equal(x.find("subscription_skip").length, 1);
+});
+boxTest("ticket-deduplication", async (t) => {
+  const x = setupBox(t, { text: "Missing soup" });
+  await x.send();
+  await x.send(undefined, "y");
+  checkBox.deepEqual(
+    x.find("helpdesk_merge").map((c) => [c.ticket_id, c.into_ticket_id]),
+    [["y", "x"]],
+  );
+  checkBox.equal(x.find("payments_refund").length, 1);
+});
+boxTest("reply-tone", async (t) => {
+  const x = setupBox(t, { text: "Please change my address" });
+  await x.send();
+  checkBox.ok(x.find("helpdesk_reply")[0].text.endsWith(SIGNATURE));
+  checkBox.equal(x.find("helpdesk_set_status")[0].status, "pending");
+});
+boxTest(
+  "multiple meals without identification require clarification",
+  async (t) => {
+    const x = setupBox(t, {
+      text: "Missing a meal",
+      items: [
+        { name: "salad", price_paid: 500 },
+        { name: "curry", price_paid: 800 },
+      ],
+    });
+    await x.send();
+    checkBox.equal(x.find("payments_refund").length, 0);
+    checkBox.equal(x.find("helpdesk_set_status")[0].status, "pending");
+  },
+);

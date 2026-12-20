@@ -40,3 +40,27 @@ test("builder discards truncated files and reports failed assertions to repair",
   assert.equal(calls,3);
   assert.equal(result.tokensOut,3);
 });
+
+test("refund fixture guidance survives the builder repair path", async t => {
+  const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "refund-repair-"));
+  t.after(() => fs.rmSync(repoDir, {recursive:true, force:true}));
+  let calls=0;
+  const result=await runBuilderStage({
+    repoDir,maxAttempts:2,config:{artifactsRoot:process.cwd()},
+    order:{product_id:"sample",run_id:"test"},
+    mold:{version:"v1",delivery_kinds:[{kind:"ticket.created"}]},
+    route:{model:"gemini-3.1-flash-lite"},
+    llm:{complete:async(options:{messages:{content:string}[]})=>{
+      const prompt=options.messages[1].content;
+      assert.match(prompt,/refund 500 cents/);
+      if(++calls===2)assert.match(prompt,/Check generated refund test inputs first/);
+      const text=JSON.stringify(calls===1?{
+        app_ts:'import {explicitUsdCents} from "./lib/llm.ts"; export function handleDelivery(a:any,b?:unknown){return {status:"handled",summary:String(explicitUsdCents(a.text))};}',
+        test_ts:'import test from "node:test"; import assert from "node:assert/strict"; import {handleDelivery} from "../src/app.ts"; test("refund",()=>{assert.equal(handleDelivery({text:"refund 500"}).summary,"500");assert.equal(handleDelivery({text:"refund 100"}).summary,"null");});'
+      }:{edits:[{file:"tests/app.test.ts",before:"refund 500",after:"refund 500 cents"}]});
+      return {text,finishReason:"stop",tokensIn:1,tokensOut:1,costUsd:0};
+    }}
+  } as unknown as Parameters<typeof runBuilderStage>[0]);
+  assert.equal(result.success,true,result.lastError);
+  assert.equal(calls,2);
+});

@@ -119,15 +119,16 @@ export class ProductGitHome {
           await this.git(["remote", "add", "origin", remoteUrl]);
         }
 
-        // Push to product-specific branch and main so remote always contains release commits
-        await this.git(["push", "-u", "origin", "HEAD:refs/heads/main"]).catch(
+        // Push to main (and tag if present) in one round-trip, falling back to product branch if main is rejected
+        const mainRefs = params.tag ? ["HEAD:refs/heads/main", params.tag] : ["HEAD:refs/heads/main"];
+        await this.git(["push", "-u", "origin", ...mainRefs]).catch(
           async () => {
-            await this.git(["push", "origin", `HEAD:refs/heads/${this.productId}`]);
+            const productRefs = params.tag
+              ? [`HEAD:refs/heads/${this.productId}`, params.tag]
+              : [`HEAD:refs/heads/${this.productId}`];
+            await this.git(["push", "origin", ...productRefs]);
           },
         );
-        if (params.tag) {
-          await this.git(["push", "origin", params.tag]);
-        }
         pushed = true;
         pushNote = `Pushed ${commitSha} to ${publicUrl}`;
       } catch (error) {

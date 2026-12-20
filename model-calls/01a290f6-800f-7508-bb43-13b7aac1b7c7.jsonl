@@ -1,0 +1,11 @@
+{"at":"2026-12-20T01:00:22.867Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3507,"tokensOut":69,"estimatedUsd":0.0012246,"durationMs":1210}
+{"at":"2026-12-20T01:00:31.756Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3516,"tokensOut":91,"estimatedUsd":0.0012823,"durationMs":2539}
+{"at":"2026-12-20T01:00:36.080Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3607,"tokensOut":116,"estimatedUsd":0.0013720999999999998,"durationMs":2339}
+{"at":"2026-12-20T01:00:41.281Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3742,"tokensOut":16,"estimatedUsd":0.0011626000000000002,"durationMs":1191}
+{"at":"2026-12-20T01:00:48.464Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":6936,"tokensOut":844,"estimatedUsd":0.010312,"durationMs":7160}
+{"at":"2026-12-20T01:00:59.849Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":4351,"tokensOut":2166,"estimatedUsd":0.013014999999999999,"durationMs":11372}
+{"at":"2026-12-20T01:01:06.356Z","requested":"gemini-3.5-flash-lite","actual":"gemini-3.5-flash-lite","finishReason":"stop","tokensIn":4402,"tokensOut":1539,"estimatedUsd":0.010558,"durationMs":3798}
+{"at":"2026-12-20T01:01:37.292Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":6779,"tokensOut":360,"estimatedUsd":0.008219,"durationMs":30539}
+{"at":"2026-12-20T01:02:00.336Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":1765,"tokensOut":905,"estimatedUsd":0.005385,"durationMs":3264}
+{"at":"2026-12-20T01:02:08.798Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":6816,"tokensOut":2497,"estimatedUsd":0.016804,"durationMs":8450}
+{"at":"2026-12-20T01:02:16.102Z","requested":"gemini-3.5-flash-lite","actual":"gemini-3.5-flash-lite","finishReason":"stop","tokensIn":4321,"tokensOut":2159,"estimatedUsd":0.012957,"durationMs":4379}

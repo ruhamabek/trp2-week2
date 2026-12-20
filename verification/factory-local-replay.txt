@@ -1,0 +1,54 @@
+Local Factory replay only. Synthetic ticket content, balances, schedule payload and credentials. Local git and MCP. Model calls via Gemini. Deliveries sequenced after each release. No live deadline simulation.
+v 1 live Version v1 live (84eb978c) 42744
+CK-1 handled v1
+CK-1 handled v1
+v 2 live Version v2 live (70be1554) 48935
+CK-2 handled v2
+schedule-1 handled v2
+✔ Factory replay with synthetic ticket contents, balances and rotated credentials (95963.364997ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 95983.946473
+
+> trp2-week2-delivery-harness@0.1.0 replay:factory
+> node --env-file=.env --import ./scripts/friday-profile.mjs --import tsx scripts/replay-factory.ts
+
+Replaying tagged build 84eb978cda30129598404c79f7f8c30e66afa3ec
+CK-1 handled v1
+CK-1 handled v1
+Direct retry passed and detected disabled duplicate protection 1
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply', 'helpdesk_set_status' ]
+Replaying tagged build 70be1554f98c71268f61a4f0bd7ecd5f7608e3d9
+CK-2 handled v2
+schedule-1 handled v2
+Direct retry passed and detected disabled duplicate protection 2
+Verified releases/replay-shop/v2 [
+  'payments_refund',
+  'teamchat_post',
+  'helpdesk_reply',
+  'helpdesk_set_status'
+]
+✔ Factory replay with synthetic ticket contents, balances and rotated credentials (3251.529338ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3276.108485
+ℹ tests 87
+ℹ suites 0
+ℹ pass 87
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30120.794715
+{"timestamp":"2026-12-19T13:17:10.380Z","run_id":"factory-replay","order_id":"check-order-1","product_id":"replay-shop","version":"v1","stage":"examiner","harness":"ts-structured-synth","model":"gemini-3.5-flash-lite","tokens_in":3901,"tokens_out":1120,"cost_usd":0.008381,"duration_ms":4992,"outcome":"success","issue_id":"ISSUE-001","note":"pass^3=1.0, mutants=2/2"}
+{"timestamp":"2026-12-19T13:17:59.542Z","run_id":"factory-replay","order_id":"check-change-1","product_id":"replay-shop","version":"v2","stage":"examiner","harness":"ts-structured-synth","model":"gemini-3.5-flash-lite","tokens_in":3564,"tokens_out":1976,"cost_usd":0.011467999999999999,"duration_ms":5753,"outcome":"success","issue_id":"ISSUE-002","note":"pass^3=1.0, mutants=1/2"}

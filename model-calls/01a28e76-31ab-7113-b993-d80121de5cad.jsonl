@@ -1,0 +1,17 @@
+{"at":"2026-12-19T13:20:52.577Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3507,"tokensOut":86,"estimatedUsd":0.0012671000000000002,"durationMs":1779}
+{"at":"2026-12-19T13:20:56.896Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3533,"tokensOut":72,"estimatedUsd":0.0012399,"durationMs":1294}
+{"at":"2026-12-19T13:21:00.582Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3605,"tokensOut":69,"estimatedUsd":0.001254,"durationMs":1609}
+{"at":"2026-12-19T13:21:03.694Z","requested":"gemini-2.5-flash","actual":"gemini-2.5-flash","finishReason":"stop","tokensIn":3674,"tokensOut":16,"estimatedUsd":0.0011422,"durationMs":876}
+{"at":"2026-12-19T13:21:09.297Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":6870,"tokensOut":879,"estimatedUsd":0.010386,"durationMs":5582}
+{"at":"2026-12-19T13:21:37.811Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"length","tokensIn":7752,"tokensOut":641,"estimatedUsd":0.010316,"durationMs":28488}
+{"at":"2026-12-19T13:21:45.113Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":7836,"tokensOut":2088,"estimatedUsd":0.016188,"durationMs":7301}
+{"at":"2026-12-19T13:21:52.517Z","requested":"gemini-3.5-flash-lite","actual":"gemini-3.5-flash-lite","finishReason":"stop","tokensIn":3740,"tokensOut":2107,"estimatedUsd":0.012168,"durationMs":4807}
+{"at":"2026-12-19T13:22:16.214Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":3444,"tokensOut":972,"estimatedUsd":0.007332,"durationMs":3521}
+{"at":"2026-12-19T13:22:18.915Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"stop","tokensIn":10096,"tokensOut":498,"estimatedUsd":0.012088000000000002,"durationMs":2691}
+{"at":"2026-12-19T13:22:26.499Z","requested":"gemini-3.5-flash-lite","actual":"gemini-3.5-flash-lite","finishReason":"stop","tokensIn":3736,"tokensOut":2381,"estimatedUsd":0.01326,"durationMs":4883}
+{"at":"2026-12-19T13:23:00.264Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"length","tokensIn":10567,"tokensOut":643,"estimatedUsd":0.013139,"durationMs":33447}
+{"at":"2026-12-19T13:23:46.863Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"length","tokensIn":10607,"tokensOut":969,"estimatedUsd":0.014483,"durationMs":46598}
+{"at":"2026-12-19T13:24:39.167Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"length","tokensIn":10647,"tokensOut":968,"estimatedUsd":0.014519,"durationMs":52303}
+{"at":"2026-12-19T13:25:13.205Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"length","tokensIn":10567,"tokensOut":645,"estimatedUsd":0.013146999999999999,"durationMs":33663}
+{"at":"2026-12-19T13:26:00.202Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"length","tokensIn":10607,"tokensOut":971,"estimatedUsd":0.014491,"durationMs":46996}
+{"at":"2026-12-19T13:26:44.506Z","requested":"gemini-3.1-flash-lite","actual":"gemini-3.1-flash-lite","finishReason":"length","tokensIn":10647,"tokensOut":971,"estimatedUsd":0.014531,"durationMs":44302}

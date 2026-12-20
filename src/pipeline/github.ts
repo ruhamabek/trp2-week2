@@ -1,5 +1,6 @@
 // Provision only with an explicitly named, dedicated bot account.
 export class BotRepository {
+  private static readonly provisioned = new Set<string>();
   readonly name: string;
   constructor(
     readonly owner: string,
@@ -38,6 +39,8 @@ export class BotRepository {
     };
   }
   async provision() {
+    const key = this.owner + "/" + this.name;
+    if (BotRepository.provisioned.has(key)) return;
     if ((await this.api("/user"))?.login !== this.owner)
       throw Error("Wrong GitHub bot identity");
     const repo =
@@ -51,8 +54,9 @@ export class BotRepository {
         private: true,
         has_issues: true,
       }));
-    if (repo?.full_name !== this.owner + "/" + this.name || !repo.private)
+    if (repo?.full_name !== key || !repo.private)
       throw Error("Expected a private bot repository");
+    BotRepository.provisioned.add(key);
   }
   async issue(title: string, body: string) {
     const result = await this.api(

@@ -1,0 +1,52 @@
+Local regression for 01a28f8d-713a-709e-b887-4fffa08289e1. Recorded ticket responses. Synthetic payment balances, credentials and schedule payload. Local Git. Original application sources with regenerated runtime. Envelope variants are hypotheses.
+ℹ tests 90
+ℹ suites 0
+ℹ pass 90
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 31339.860923
+Original runtime with empty structured content
+Fresh workspace /tmp/factory-fresh-rHWert
+Recorded source 95d789577572ef907aae6a27a12038e1505b2152
+Replaying tagged build 95d789577572ef907aae6a27a12038e1505b2152
+CK-1 rejected v1
+✖ Factory replay with recorded tickets, simulated balances and rotated credentials (2593.484882ms)
+Updated runtime normal
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+Verified releases/replay-shop/v2 [ 'payments_refund', 'teamchat_post', 'helpdesk_reply' ]
+ℹ fail 0
+Updated runtime wrapped
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+Verified releases/replay-shop/v2 [ 'payments_refund', 'teamchat_post', 'helpdesk_reply' ]
+ℹ fail 0
+Updated runtime empty
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+Verified releases/replay-shop/v2 [ 'payments_refund', 'teamchat_post', 'helpdesk_reply' ]
+ℹ fail 0
+Simulated publication at 41749ms, arrival 9010ms and 9659ms
+Fresh workspace /tmp/factory-fresh-aPuFDE
+Recorded source 95d789577572ef907aae6a27a12038e1505b2152
+Replaying tagged build 57695ce78efbaf221d0a175ba12cc9cb5c05e586
+CK-1 handled v1
+CK-1 handled v1
+Direct retry passed and detected disabled duplicate protection 1
+Verified releases/replay-shop/v1 [ 'payments_refund', 'helpdesk_reply' ]
+Recorded source 5e2b78b8ac1143eb93f0d3c0add04c9a65802dda
+Received during change schedule-1 returned at 42122 ms
+Received during change CK-2 returned at 42264 ms
+Replaying tagged build 48b16b7f296df775c671db33d21e623c17c5ae30
+CK-2 handled v2
+schedule-1 handled v2
+Direct retry passed and detected disabled duplicate protection 2
+Verified releases/replay-shop/v2 [ 'payments_refund', 'teamchat_post', 'helpdesk_reply' ]
+✔ Factory replay with recorded tickets, simulated balances and rotated credentials (45041.040529ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45073.198843

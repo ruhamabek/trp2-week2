@@ -101,11 +101,10 @@ export async function runDiscovery(params: {
   const policies:unknown[]=[];
   if(tools.some(t=>t.name==="policy_list") && tools.some(t=>t.name==="policy_read")){
     const response:any=await world.callTool("policy_list");
-    const list=response?.data ?? response;
-    const pages=list?.policies ?? list?.pages ?? list?.topics ?? list?.items ?? list;
-    for(const page of (Array.isArray(pages)?pages:Object.keys(pages ?? {})).slice(0,12)){
-      const policy_id=page?.policy_id ?? page?.id ?? page?.slug ?? page;
-      if(typeof policy_id==="string") policies.push(await world.callTool("policy_read",{policy_id}));
+    const read=tools.find(t=>t.name==="policy_read")!;
+    for(const args of policyReadArgs(response,read.inputSchema)){
+      const result:any=await world.callTool("policy_read",args);
+      policies.push(result?.data?.response ?? result?.data ?? result);
     }
   }
   const viewData={view,policies};
@@ -198,6 +197,23 @@ export async function runDiscovery(params: {
       ? (parsed.questions as Array<{ persona_id?: string; question?: string }>)
       : [];
 
+    if(round===1 && tools.some(t=>t.name==="kitchen_get_cutoffs")){
+      const focus=[
+        ["kitchen","Which weekday cutoffs, timezone and after-cutoff rules override the public page?"],
+        ["accounts","What are the exact missing-item refund and spoiled-item credit rules, including proof and meal prices?"],
+        ["account-manager","Which office customers need approval, for which actions and in which channel?"],
+        ["care","How should duplicate complaints about the same order be merged?"],
+        ["kitchen","How do we prevent allergen violations during meal swaps?"],
+        ["accounts","What exact approval threshold, channel and approver apply to large refunds?"],
+        ["care","How should we sign replies and set statuses when information is missing?"],
+        ["kitchen","When is the weekly packing report due, what goes into it and who needs it?"],
+        ["care","Which subscription changes are allowed and how do we identify the right subscription?"]
+      ];
+      planned.unshift(...focus.flatMap(([role,question])=>{
+        const person=personas.find(p=>p.role?.includes(role));
+        return person?[{persona_id:person.id,question}]:[];
+      }));
+    }
     for (const person of unaskedPersonas) {
       if (!planned.some(p => p.persona_id === person.id))
         planned.unshift({persona_id:person.id, question:"For " + order.client_name + ", which exceptions, approval boundaries and operational constraints in your role must the app enforce? Give an example."});
@@ -246,4 +262,21 @@ export async function runDiscovery(params: {
     tokensOut,
     costUsd,
   };
+}
+
+export function policyReadArgs(response:any,schema:unknown):Record<string,string>[] {
+  const data=response?.data ?? response;
+  const list=data?.response ?? data?.result ?? data;
+  const pages=list?.policies ?? list?.pages ?? list?.topics ?? list?.items ?? list;
+  const spec=schema as {required?:string[],properties?:Record<string,unknown>}|undefined;
+  const fields=spec?.required?.length?spec.required:Object.keys(spec?.properties??{});
+  const key=fields.find(k=>["page_id","policy_id","id","slug","topic"].includes(k)) ??
+    (fields.length===0?"policy_id":undefined);
+  if(!key || (spec?.required?.length??0)>1)throw Error("Unsupported policy_read fields: "+fields.join(","));
+  const ids=new Set<string>();
+  for(const page of Array.isArray(pages)?pages:Object.keys(pages??{})){
+    const id=page?.[key] ?? page?.page_id ?? page?.policy_id ?? page?.id ?? page?.slug ?? page;
+    if(typeof id==="string" && id.trim())ids.add(id);
+  }
+  return [...ids].slice(0,12).map(id=>({[key]:id}));
 }

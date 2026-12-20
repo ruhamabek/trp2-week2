@@ -1,3 +1,4 @@
+import {remainingMs} from "../deadline.js";
 import {practiceCheck} from "./practice.js";
 import type { HarnessConfig } from "../config.js";
 import type { LlmClient } from "../llm/client.js";
@@ -10,7 +11,7 @@ import { runBuilderStage } from "./builder.js";
 import { runDiscovery } from "./discover.js";
 import { runExaminerAndGate } from "./examiner.js";
 import { ProductGitHome } from "./git-home.js";
-import { buildOrUpdateMold } from "./mold.js";
+import { buildOrUpdateMold, loadExistingMold } from "./mold.js";
 
 export class DeliveryOrchestrator {
   private readonly config: HarnessConfig;
@@ -34,11 +35,34 @@ export class DeliveryOrchestrator {
     this.processManager = params.processManager;
   }
 
+  private readonly changes = new Map<string,Promise<void>>();
+
+  async waitForChange(product:string){
+    const change=this.changes.get(product);
+    if(!change){
+      const last=this.store.getLatestOrderForProduct(product);
+      if(last?.kind==="change" && last.state==="failed")throw Error("Change unavailable");
+      return;
+    }
+    const ms=Math.max(0,(remainingMs() ?? this.config.deliveryTimeoutMs)-6000);
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try {
+      await Promise.race([change,new Promise<never>((_,reject)=>{
+        timer=setTimeout(()=>reject(Error("Change not ready before delivery deadline")),ms);
+      })]);
+    } finally {clearTimeout(timer)}
+    const latest=this.store.getLatestOrderForProduct(product);
+    if(latest?.kind==="change" && latest.state!=="live")throw Error("Change unavailable");
+  }
+
   enqueueOrder(order: OrderRecord, publicId=order.order_id): void {
     if (this.inProgressOrders.has(order.order_id)) return;
     this.store.trackBuild(order.order_id,publicId);
     this.inProgressOrders.add(order.order_id);
-    void this.processOrder(order,undefined,publicId).finally(() => {
+    const build=this.processOrder(order,undefined,publicId);
+    if(order.kind==="change")this.changes.set(order.product_id,build);
+    void build.finally(() => {
+      if(this.changes.get(order.product_id)===build)this.changes.delete(order.product_id);
       this.inProgressOrders.delete(order.order_id);
     });
   }
@@ -71,11 +95,24 @@ export class DeliveryOrchestrator {
     this.store.updateOrderStatus(order.order_id, {
       state: "discovering",
       stage: "discover",
-      note: `Interviewing personas for ${version}`,
+      note: order.kind==="change" ? "Reading prior release and change request" : `Interviewing personas for ${version}`,
     });
     const tDiscover = Date.now();
     const saved=this.store.buildProgress<{answers:ConversationLogEntry[]; discovery:Awaited<ReturnType<typeof runDiscovery>>}>(order.order_id);
-    const discovery = saved.discovery ?? await runDiscovery({
+    // During acceptance the factory token may permit release calls only.
+    const prior=order.kind==="change" ? loadExistingMold(repoDir) : null;
+    if (order.kind==="change") {
+      const previous=this.store.listReleases(order.product_id).at(-1);
+      if (!prior || !previous || previous.run_id!==order.run_id ||
+          prior.product_id!==order.product_id || prior.version!==previous.version)
+        throw Error("Change order does not match the previous release for this run");
+    }
+    const priorRelease=prior?this.store.listReleases(order.product_id).at(-1):undefined;
+    const inherited=priorRelease?this.store.buildProgress<{spec:{conversations:ConversationLogEntry[]}}>(priorRelease.order_id).spec?.conversations??[]:[];
+    const discovery = saved.discovery ?? (prior ? {
+      tools:prior.available_tools, personas:prior.personas, conversations:inherited,
+      viewData:{view:{},change:order.request_text},questionsUsed:0,tokensIn:0,tokensOut:0,costUsd:0,
+    } : await runDiscovery({
       previous:saved.answers,
       onAnswer:answers=>this.store.saveProgress(order.order_id,{answers}),
       order,
@@ -83,7 +120,7 @@ export class DeliveryOrchestrator {
       llm: this.llm,
       route: this.routing.discover,
       store: this.store,
-    });
+    }));
     this.store.saveProgress(order.order_id,{discovery});
     this.store.appendLedger({
       timestamp: new Date().toISOString(),
@@ -100,7 +137,7 @@ export class DeliveryOrchestrator {
       duration_ms: Date.now() - tDiscover,
       outcome: "success",
       issue_id: issueId,
-      note: `questions=${discovery.questionsUsed}, personas=${discovery.personas.length}`,
+      note: prior ? "Inherited release mold and tools. Source: change order" : `questions=${discovery.questionsUsed}, personas=${discovery.personas.length}`,
     });
 
     // 2. Mold
@@ -136,7 +173,7 @@ export class DeliveryOrchestrator {
       note: `rules=${moldOut.mold.rules.length}, defaults=${moldOut.mold.defaults.length}`,
     });
 
-    return { mold: moldOut.mold, conversations: discovery.conversations,examples:(discovery.viewData as any)?.view?.practice_examples };
+    return { mold: moldOut.mold, conversations: discovery.conversations.length ? discovery.conversations : inherited,examples:(discovery.viewData as any)?.view?.practice_examples };
   }
 
   async processOrder(order: OrderRecord, checkpoint?: { mold: Mold; conversations: ConversationLogEntry[] }, publicId=order.order_id): Promise<void> {
@@ -191,8 +228,8 @@ export class DeliveryOrchestrator {
         product_id: order.product_id,
         version,
         stage: "implement",
-        harness: this.routing.implement.harness,
-        model: this.routing.implement.model,
+        harness: buildOut.source ?? this.routing.implement.harness,
+        model: buildOut.source ? "none" : this.routing.implement.model,
         tokens_in: buildOut.tokensIn,
         tokens_out: buildOut.tokensOut,
         cost_usd: buildOut.costUsd,
@@ -227,6 +264,7 @@ export class DeliveryOrchestrator {
           llm: this.llm,
           route: this.routing.examiner,
           regenerateHoldouts: regenerate,
+          generationFeedback: gateFailure.startsWith("Examiner failed to generate") ? gateFailure : undefined,
         });
         regenerate = false;
         gateFailure = exam.failureSummary.split("\n")
@@ -403,6 +441,7 @@ export class DeliveryOrchestrator {
         outcome: "failed",
         note: msg.slice(0, 500),
       });
+      console.error("[Friday] Pipeline failed. Check the saved order status for details.");
       this.store.updateOrderStatus(order.order_id, {
         state: "failed",
         stage: "failed",

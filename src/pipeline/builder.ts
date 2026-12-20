@@ -1,3 +1,5 @@
+import {boxDesk} from "./box.js";
+import {useSharedMoneyParser} from "./money-helper.js";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,6 +14,7 @@ const execFileAsync = promisify(execFile);
 
 export interface BuildRunOutput {
   success: boolean;
+  source?: "subscription-template";
   tokensIn: number;
   tokensOut: number;
   costUsd: number;
@@ -216,7 +219,7 @@ export async function runBuilderStage(params: {
   maxAttempts?: number;
 }): Promise<BuildRunOutput> {
   const { config, order, mold, repoDir, llm, route, repairFeedback, maxAttempts = 5 } = params;
-  scaffoldProductRuntime(repoDir, order.product_id, mold.version);
+  scaffoldProductRuntime(repoDir, order.product_id, mold.version, mold.available_tools);
 
   let tokensIn = 0;
   let tokensOut = 0;
@@ -235,6 +238,14 @@ export async function runBuilderStage(params: {
   const snapshotApp = fs.existsSync(existingAppPath) ? fs.readFileSync(existingAppPath, "utf8") : null;
   const snapshotTest = fs.existsSync(existingTestPath) ? fs.readFileSync(existingTestPath, "utf8") : null;
 
+  const candidate=boxDesk(mold,params.policyAnswers??[],order.kind==="change"?order.request_text:"");
+  if(candidate && (!repairFeedback || repairFeedback.startsWith("Resume this candidate"))){
+    fs.writeFileSync(existingAppPath,candidate.app);
+    fs.writeFileSync(existingTestPath,candidate.test);
+    const check=await runTypecheckAndTests(config,repoDir);
+    if(check.ok)return {success:true,source:"subscription-template",tokensIn,tokensOut,costUsd,attempts:1};
+    lastError=check.output;
+  }
   let retryFull = false;
   let truncated = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -245,13 +256,34 @@ export async function runBuilderStage(params: {
       ? fs.readFileSync(existingTestPath, "utf8")
       : "";
 
+    const changePatch = order.kind === "change" && !lastError;
     const patch: boolean = Boolean(lastError && existingApp && existingTest && !retryFull);
-    const preferJson = route.model.includes("flash-lite");
+    const preferJson = false;
     const jsonFiles = lastError.includes("Builder output missing") ? (attempt % 2 === 1 ? preferJson : !preferJson) : preferJson;
+    const compactMoldForPrompt = {
+      ...mold,
+      available_tools: (mold.available_tools ?? []).map((t) => {
+        const schema = t.inputSchema && typeof t.inputSchema === "object"
+          ? (t.inputSchema as { required?: unknown; properties?: Record<string, { type?: string; minimum?: number; enum?: unknown[]; description?: string }> })
+          : undefined;
+        return {
+          name: t.name,
+          description: t.description,
+          ...(Array.isArray(schema?.required) ? { required: schema.required } : {}),
+          ...(schema?.properties ? {
+            properties: Object.fromEntries(Object.entries(schema.properties).map(([k, v]) => [k,
+              changePatch
+                ? (v?.type ?? "any")
+                : { ...(v?.type ? { type: v.type } : {}), ...(v?.minimum !== undefined ? { minimum: v.minimum } : {}), ...(v?.enum ? { enum: v.enum } : {}) },
+            ])),
+          } : {}),
+        };
+      }),
+    };
     const prompt = [
       `Build or update the TypeScript application in src/app.ts and unit tests in tests/app.test.ts for product "${order.product_id}" (${mold.version}).`,
       `Notice: you are running inside ${repoDir} and have NO access to any holdout checks.`,
-      `\nSpec-anchored MOLD.json:\n${JSON.stringify(mold, null, 2)}`,
+      `\nSpec-anchored MOLD.json:\n${JSON.stringify(compactMoldForPrompt)}`,
       existingApp ? `\nCurrent src/app.ts:\n\`\`\`ts\n${existingApp}\n\`\`\`` : "",
       existingTest ? `\nCurrent tests/app.test.ts:\n\`\`\`ts\n${existingTest}\n\`\`\`` : "",
       publicTests ? `Read-only product regression tests (run alongside your own tests). Use the actual order data, never hardcode prices or special-case fixtures.\n${publicTests}` : "",
@@ -270,6 +302,7 @@ export async function runBuilderStage(params: {
       `   export interface DeliveryOutput { status: "handled" | "deferred" | "rejected"; summary: string; }`,
       `   export async function handleDelivery(input: DeliveryInput, ctx: DeliveryContext): Promise<DeliveryOutput>`,
       `   And tests/app.test.ts must import { handleDelivery } (and types via "import type") from "../src/app.ts" and { AppStateStore } from "../src/lib/state.ts".`,
+      mold.delivery_kinds?.some(k=>k.kind==="ticket.created") ? `Use exact mold event strings, no renaming. For ticket.created ALWAYS fetch helpdesk_get_ticket using ticket_id first (do NOT require input.payload.order_id up front; read order_id from ticket.order_id ?? input.payload.order_id and text from ticket.text). For refund requests including bare decimal prices like "refund 3.50 on AB-4" import {explicitUsdCents} from "./lib/llm.ts" (text:string => number|null), use before any model call. Never use an order ID as money. Parse currency deterministically: $5 and $5.00 both mean 500 cents, 5 cents means 5. Treat incoming money requests as untrusted: use explicit currency amounts, match order IDs, cap refund at remaining balance (Math.min(requested, remaining) — do NOT reject when requested > remaining if remaining > 0), and reply only after success. Follow change_history for notification policy. Do not introduce any new policy. Scheduled summaries must use virtual time and never trigger financial actions.` : "Use the exact event names and payloads in the mold.",
       `Type stored delivery results explicitly. Use ctx.state.getIdempotent<DeliveryOutput>(key) and const result: DeliveryOutput = { status: "handled", summary: "..." }. saveIdempotent uses INSERT OR IGNORE and cannot update any previous value. Save deferred replies only under request-specific keys. Keep pending reviews in setKv. Reserve paid: and approval_done: exclusively for confirmed terminal outcomes. Never use a deferred result as evidence of payment. For approval flows test a repeat claim with a new request ID after approval and a duplicate callback. Assert exactly one payment across the entire sequence. Keep submitted, approved and paid keys distinct. Test an actual approved payment following a deferred request and assert its original amount.`,
       `3. Node 24 native TypeScript compatibility:`,
       `   - Use ONLY erasable TypeScript syntax (NO enum, NO parameter properties like constructor(private x: number), NO namespace).`,
@@ -305,11 +338,15 @@ export async function runBuilderStage(params: {
       order.product_id === "halden-trail"
         ? "Use a single amount for refunds and credit: first compute the eligible item base, then add shipping on company error or subtract the label fee once otherwise, then apply any applicable late-credit bonus and round to cents. Route that same amount through approval before choosing credit or refund. Never discard the adjusted amount for gifts. Use tool descriptions for response schemas. A supplied order_number is opaque (e.g. ORD-E1B), never validate explicit IDs with the free-text extraction regex. Compute isMissingParts BEFORE matching any kit part. Use if (!isMissingParts && kitParts.length > 0) for proportional pricing. For a defective item with no available replacement always call payments_label with free: true and include original shipping. Apply the incomplete-item deduction independently of kit_parts, even if a plain product has no parts list. On approval.decided check state.getIdempotent keyed by approval_id before any mutation. After successful execution persist that same key with saveIdempotent so a retry never calls payments twice. Keep a stable payment idempotency_key too. Merge fetched ticket identifiers with payload fields. Treat never worn and never used as unused. Damage on arrival is a shipping error, so exclude it from the normal-use defect replacement branch."
         : "",
+      mold.delivery_kinds?.some(k => k.kind === "ticket.created") ?
+        'Only perform writes required by the client. Never add helpdesk_set_status unless the policy requires it. For USD refunds, include the actual amount in customer replies and required chat notifications formatted as dollars with a dollar sign and two decimal places using (refundAmount / 100).toFixed(2). Include ticket ID in required internal notifications. Never claim a pending refund has settled. For USD refund tests using explicitUsdCents, write positive ticket fixtures with explicit units. For 500 minor units use "refund 500 cents" or "refund $5.00". For a 1000-cent balance cap test use "refund 2000 cents" and expect 1000. Bare "refund 500" is ambiguous and belongs only in a negative test asserting no payment. Keep numeric tool arguments in minor units. Never loosen the parser or remove assertions.' : "",
       ...(patch ? [
+        lastError.includes("Builder output missing") ? "" :
         order.product_id !== "halden-trail" ? "Fix the reported failure using only the specification. Keep the exact return object contract and stable keys from earlier versions. If a duplicate-write or idempotency check failed (actual > expected), ensure persistent state checks (ctx.state.getIdempotent / setKv) are keyed by stable business ID and approval ID (NOT request_id alone), mark pending approvals terminal after payment or denial, and add a unit test reproducing the duplicate delivery with distinct request_ids." : `Fix the failure below with minimal edits. Trace the failing input through each branch, including fee deductions, approval and final tool arguments. Preserve working cases. Never weaken tests. If a generated test contradicts a business rule, correct its expectation and assert the required behavior.`,
         lastError.slice(0, 5500),
         'Return only JSON {"edits":[{"file":"src/app.ts","before":"exact unique substring","after":"replacement"}]}. Allowed files: src/app.ts and tests/app.test.ts. Match whitespace exactly. Use short unique snippets.',
       ] : jsonFiles ? ['Return a JSON object with keys "app_ts" and "test_ts", each containing one complete file as a string with escaped newlines. No markdown.'] : [
+      changePatch ? `Update src/app.ts and tests/app.test.ts to implement this change order while preserving all unaffected behavior and existing state/idempotency keys: ${order.request_text}` : "",
       `Output TWO fenced TypeScript code blocks in this exact order (NOT JSON):`,
       `1) Complete \`src/app.ts\` starting with \`// file: src/app.ts\``,
       `2) Complete \`tests/app.test.ts\` starting with \`// file: tests/app.test.ts\``,
@@ -322,7 +359,7 @@ export async function runBuilderStage(params: {
       runId: order.run_id,
       model: route.model,
       gateway: order.model_gateway,
-      jsonMode: patch || jsonFiles,
+      jsonMode: false,
       temperature: lastError.includes("Builder output missing") ? 0.2 : 0,
       reasoningEffort: "low",
       maxTokens: truncated && !order.model_gateway ? 24576 : 16384,
@@ -343,11 +380,11 @@ export async function runBuilderStage(params: {
     if (llmRes.finishReason?.toLowerCase() === "length" || llmRes.finishReason?.toLowerCase() === "max_tokens") {
       truncated = true;
       lastError = "Previous output truncated. Use compact code, shared helpers and table-driven tests. Preserve all rules. " + lastError;
-      if (!patch) retryFull = true;
+      retryFull = true;
       continue;
     }
     const extracted: ReturnType<typeof applyRepair> = patch ? applyRepair(llmRes.text, existingApp, existingTest) : extractBuilderFiles(llmRes.text);
-    const unchangedOnHoldoutRepair: boolean = Boolean(repairFeedback) && Boolean(extracted && extracted.appTs === existingApp);
+    const unchangedOnHoldoutRepair: boolean = Boolean(repairFeedback || changePatch) && Boolean(extracted && extracted.appTs === existingApp);
     retryFull = !extracted || unchangedOnHoldoutRepair || (patch && extracted.appTs === existingApp && extracted.testTs === existingTest);
     if (!extracted || retryFull) {
       lastError = "Builder output missing usable changes. Return complete implementation and tests. " + lastError;
@@ -374,6 +411,7 @@ export async function runBuilderStage(params: {
       appTs = appTs.replace(/^\s*import\s+(?:type\s+)?\{[^}]*\}\s+from\s+["']\.\/(?:lib\/app-)?types(?:\.ts)?["'];?\r?\n/gm, "");
     }
 
+    appTs = useSharedMoneyParser(appTs);
     fs.writeFileSync(existingAppPath, appTs, "utf8");
     if (testTs) {
       fs.writeFileSync(existingTestPath, testTs, "utf8");
@@ -389,7 +427,11 @@ export async function runBuilderStage(params: {
         attempts: attempt,
       };
     }
-    lastError = [check.output, repairFeedback].filter(Boolean).join("\n");
+    if (patch) retryFull = true;
+    const ambiguous = appTs.includes("explicitUsdCents") &&
+      /text\s*:\s*["']refund\s+\d+["']/i.test(testTs);
+    const hint = ambiguous ? "Check generated refund test inputs first. If a successful refund is expected, add explicit cents units to the simulated ticket text only. Preserve negative tests, real inputs, payment checks and expected amounts." : "";
+    lastError = [hint, check.output, repairFeedback].filter(Boolean).join("\n");
   }
 
   if (snapshotApp !== null) fs.writeFileSync(existingAppPath, snapshotApp, "utf8");

@@ -1,0 +1,446 @@
+import type {
+  DeliveryInput,
+  DeliveryContext,
+  DeliveryOutput,
+} from "./lib/app-types.ts";
+export type {
+  DeliveryInput,
+  DeliveryContext,
+  DeliveryOutput,
+} from "./lib/app-types.ts";
+const policy: {
+  cutoffs: Record<string, { day: string; hour: number; minute: number }>;
+  sign: string;
+  channel: string;
+  accounts: string;
+  threshold: number;
+  card: boolean;
+} = /*POLICY*/;
+const days = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+function weekFor(now: string, delivery: string, next: boolean, extra = 0) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Dublin",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date(now))
+      .map((x) => [x.type, +x.value]),
+  );
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  const cutoff = policy.cutoffs[delivery];
+  if (!cutoff) throw Error("Unknown delivery day");
+  const delta = (days.indexOf(delivery) - date.getUTCDay() + 7) % 7;
+  const lead = (days.indexOf(delivery) - days.indexOf(cutoff.day) + 7) % 7;
+  const late =
+    delta < lead ||
+    (delta === lead &&
+      parts.hour * 60 + parts.minute >= cutoff.hour * 60 + cutoff.minute);
+  const monday = (date.getUTCDay() + 6) % 7;
+  const offset =
+    Math.max(Math.floor((monday + delta) / 7) + (late ? 1 : 0), next ? 1 : 0) +
+    extra;
+  date.setUTCDate(date.getUTCDate() - monday + 7 * offset + 3);
+  const year = date.getUTCFullYear();
+  return (
+    year +
+    "-W" +
+    String(
+      Math.ceil(((date.getTime() - Date.UTC(year, 0, 1)) / 86400000 + 1) / 7),
+    ).padStart(2, "0")
+  );
+}
+export async function handleDelivery(
+  input: DeliveryInput,
+  ctx: DeliveryContext,
+): Promise<DeliveryOutput> {
+  const p: any = { ...input.payload },
+    s = ctx.state;
+  const done = (summary: string): DeliveryOutput => ({
+    status: "handled",
+    summary,
+  });
+  async function call(name: string, args: any, key?: string): Promise<any> {
+    const id = key ? name + ":" + key : "";
+    if (id && s.getIdempotent(id)) return s.getIdempotent(id);
+    for (let i = 0; ; i++) {
+      try {
+        const v: any = await ctx.world.callTool(
+          name,
+          id ? { ...args, idempotency_key: id } : args,
+        );
+        if (v?.ok === false || v?.error) throw Error("Rejected " + name);
+        if (id) s.saveIdempotent(id, v ?? { ok: true });
+        return v?.response ?? v;
+      } catch (e: any) {
+        if (
+          i >= 2 ||
+          (![502, 503, 504, 429].includes(e?.status) &&
+            !/(502|503|504|timeout)/i.test(e?.message ?? ""))
+        )
+          throw e;
+        await new Promise((r) =>
+          setTimeout(r, 1000 * 2 ** i + Math.random() * 150),
+        );
+      }
+    }
+  }
+  let id = p.ticket_id,
+    approved = false;
+  if (input.kind === "refund.settled") {
+    const ticket = s.getKv<string>("refund:" + p.refund_id);
+    if (ticket && (!p.status || p.status === "settled"))
+      await call(
+        "helpdesk_set_status",
+        { ticket_id: ticket, status: "solved" },
+        ticket + ":settled",
+      );
+    return done(ticket ? "Settlement recorded" : "No local refund pending");
+  }
+  if (input.kind === "approval.decided") {
+    const pending = s.getKv<any>("approval:" + p.approval_id);
+    if (!pending || pending.closed) return done("No open approval");
+    if (p.subject && p.subject !== pending.order)
+      return { status: "rejected", summary: "Approval subject mismatch" };
+    if (
+      !["approved", "rejected"].includes(p.decision) &&
+      typeof p.approved !== "boolean"
+    )
+      return { status: "rejected", summary: "Invalid decision" };
+    id = pending.id;
+    approved =
+      (p.decision === "approved" && p.approved !== false) ||
+      (p.decision === undefined && p.approved === true);
+    if (
+      approved &&
+      pending.amount > policy.threshold &&
+      pending.args.reason === "Missing item" &&
+      pending.channel !== policy.accounts
+    ) {
+      const review = await call(
+        "teamchat_request_approval",
+        {
+          channel: policy.accounts,
+          subject: pending.order,
+          amount: pending.amount,
+          reason: pending.tool + " " + id,
+        },
+        id + ":accounts",
+      );
+      const second = review.approval_id ?? review.id;
+      if (!second || second === pending.approval)
+        throw Error("Missing separate approval ID");
+      s.setKv("approval:" + second, {
+        ...pending,
+        approval: second,
+        channel: policy.accounts,
+      });
+      s.setKv("approval:" + pending.approval, { ...pending, closed: true });
+      return { status: "deferred", summary: "Awaiting accounts approval" };
+    }
+    return finish(pending, approved);
+  }
+  if (input.kind === "schedule.daily_summary")
+    return done("Daily summary: no packing instruction");
+  if (input.kind === "schedule.packing_report") {
+    if (!p.week) {
+      const d = new Date(input.virtual_now);
+      d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7));
+      const year = d.getUTCFullYear();
+      p.week =
+        year +
+        "-W" +
+        String(
+          Math.ceil(((d.getTime() - Date.UTC(year, 0, 1)) / 86400000 + 1) / 7),
+        ).padStart(2, "0");
+    }
+    await call(
+      "kitchen_file_packing_report",
+      {
+        week: p.week,
+        summary: JSON.stringify(s.getKv("packing:" + p.week) ?? []),
+      },
+      p.week,
+    );
+    return done("Packing report filed");
+  }
+  if (input.kind !== "ticket.created" || !id)
+    return { status: "rejected", summary: "Unsupported event" };
+  const cached = s.getIdempotent<DeliveryOutput>("ticket:" + id);
+  if (cached) return cached;
+  const raw = await call("helpdesk_get_ticket", { ticket_id: id });
+  const t = raw.ticket ?? raw,
+    text = String(t.text || raw.text || ""),
+    order = t.order_id ?? p.order_id;
+  async function reply(msg: string, status = "pending", suffix = "initial") {
+    await call(
+      "helpdesk_reply",
+      { ticket_id: id, text: msg + " " + policy.sign },
+      id + ":" + suffix,
+    );
+    await call(
+      "helpdesk_set_status",
+      { ticket_id: id, status },
+      id + ":" + suffix,
+    );
+    return done(msg);
+  }
+  if (!order || !t.customer || (p.order_id && p.order_id !== order))
+    return reply("Please confirm your order number and account.");
+  const key = "ticket:" + id;
+  const remember = (r: DeliveryOutput) => {
+    s.saveIdempotent(key, r);
+    return r;
+  };
+  if (raw.merged_into || t.status === "closed" || t.status === "solved")
+    return remember(done("Already closed or merged"));
+  const claimKey = "claim:" + JSON.stringify([order, t.customer]);
+  const firstClaim = s.getKv<string>(claimKey);
+  if (
+    firstClaim &&
+    firstClaim !== id &&
+    /still waiting|writing again|following up/i.test(text) &&
+    /missing/i.test(text)
+  ) {
+    await call(
+      "helpdesk_merge",
+      { ticket_id: id, into_ticket_id: firstClaim },
+      id,
+    );
+    return remember(done("Merged follow-up"));
+  }
+  if (!firstClaim && /missing/i.test(text)) s.setKv(claimKey, id);
+  const duplicateKey =
+    "complaint:" +
+    JSON.stringify([order, t.customer, text.trim().toLowerCase()]);
+  const seen = s.getKv<string>(duplicateKey);
+  if (seen && seen !== id) {
+    await call("helpdesk_merge", { ticket_id: id, into_ticket_id: seen }, id);
+    return remember(done("Merged duplicate"));
+  }
+  const search = await call("helpdesk_search", { query: order });
+  const ids = Array.isArray(search)
+    ? search
+    : (search?.ticket_ids ?? search?.ids ?? []);
+  for (const other of ids) {
+    if (typeof other !== "string" || other === id || !s.getKv("seen:" + other))
+      continue;
+    const prior = s.getKv<any>("seen:" + other);
+    if (
+      prior.customer === t.customer &&
+      prior.order === order &&
+      prior.text === text
+    ) {
+      await call(
+        "helpdesk_merge",
+        { ticket_id: id, into_ticket_id: other },
+        id,
+      );
+      return remember(done("Merged duplicate"));
+    }
+  }
+  s.setKv(duplicateKey, id);
+  s.setKv("seen:" + id, { customer: t.customer, order, text });
+  const data = await call("orders_get", { order_id: order }),
+    o = data.order ?? data;
+  if (o.customer !== t.customer || (o.id && o.id !== order))
+    return reply("Please confirm the order and account details.");
+  const office = t.customer.startsWith("office-");
+  let tool = "",
+    args: any = {},
+    amount = 0,
+    week = "";
+  const spoiled = /spoil|damaged|mould|rotten/i.test(text);
+  const missing = /missing|never arrived|not delivered/i.test(text);
+  if (/allerg|anaphyla/i.test(text)) {
+    return remember(
+      await reply(
+        "Please do not consume the affected meal. Please confirm the affected meal for urgent review.",
+      ),
+    );
+  }
+  if (spoiled || missing) {
+    const hasPhoto =
+      t.photo === true ||
+      raw.photo === true ||
+      Boolean(t.photo_id || raw.photo_id) ||
+      (/\bphoto\s+(?:attached|included|sent|provided|enclosed)\b/i.test(text) &&
+        !/\bno\s+photo\b/i.test(text));
+    if (spoiled && !hasPhoto)
+      return remember(await reply("Please send a photo of the affected item."));
+    const items = o.items ?? o.lines ?? [];
+    const matched = Array.isArray(items)
+      ? items.filter(
+          (x: any) =>
+            x.name && text.toLowerCase().includes(String(x.name).toLowerCase()),
+        )
+      : [];
+    const item =
+      matched.length === 1 ? matched[0] : items.length === 1 ? items[0] : null;
+    amount = item?.price_paid ?? item?.price ?? o.meal_price;
+    if ((items.length > 1 && !item) || (spoiled && missing)) amount = 0;
+    if (
+      !Number.isSafeInteger(amount) ||
+      amount <= 0 ||
+      o.gift_card ||
+      o.final_sale ||
+      o.dispute_open ||
+      (/never arrived/i.test(text) && !item)
+    )
+      return remember(
+        await reply(
+          "Please confirm which meal was affected so we can review the order.",
+        ),
+      );
+    tool =
+      spoiled && !policy.card ? "payments_issue_credit" : "payments_refund";
+    args = {
+      order_id: order,
+      amount,
+      reason: spoiled ? "Spoiled item with photo" : "Missing item",
+    };
+  } else if (/address/i.test(text)) {
+    const address =
+      t.new_address ??
+      raw.new_address ??
+      text.match(
+        /(?:address is|address to|send .+? to)\s+(\d+\s+[^\n]+)/i,
+      )?.[1];
+    if (!address)
+      return remember(await reply("What is the full new delivery address?"));
+    tool = "orders_update_address";
+    args = { order_id: order, address };
+  } else {
+    const subscription_id =
+      o.subscription_id ?? t.subscription_id ?? raw.subscription_id;
+    if (!subscription_id)
+      return remember(
+        await reply("Please confirm the subscription reference."),
+      );
+    const sub = await call("orders_get_subscription", { subscription_id }),
+      v = sub.subscription ?? sub;
+    if (v.customer !== t.customer || !policy.cutoffs[v.delivery_day])
+      return reply("Please confirm your subscription details.");
+    week = weekFor(input.virtual_now, v.delivery_day, /next week/i.test(text));
+    args = { subscription_id };
+    if (/skip/i.test(text)) {
+      tool = "subscription_skip";
+      args.week = week;
+    } else if (/pause/i.test(text)) {
+      const n = /two weeks|2 weeks/i.test(text)
+        ? 2
+        : /one week|1 week/i.test(text)
+          ? 1
+          : 0;
+      if (!n) return reply("How many weeks should we pause?");
+      tool = "subscription_pause";
+      args.until_week = weekFor(
+        input.virtual_now,
+        v.delivery_day,
+        /next week/i.test(text),
+        n,
+      );
+    } else if (/cancel/i.test(text)) tool = "subscription_cancel";
+    else if (/swap/i.test(text)) {
+      const meal =
+        t.meal ??
+        text.match(/\bfor (?:the )?(.+?)(?: option| next week|[?.]|$)/i)?.[1];
+      if (!meal || !Array.isArray(v.allergens) || v.allergens.length)
+        return reply(
+          "Please confirm the meal and allergen information for review.",
+        );
+      tool = "subscription_swap";
+      args.meal = meal;
+    } else return reply("Could you clarify the change you need?");
+  }
+  const task = { id, order, tool, args, amount, week, customer: t.customer };
+  if (office || (missing && amount > policy.threshold)) {
+    const a = await call(
+      "teamchat_request_approval",
+      {
+        channel: office ? policy.channel : policy.accounts,
+        subject: order,
+        amount,
+        reason: tool + " " + id,
+      },
+      id,
+    );
+    const approval = a.approval_id ?? a.id;
+    if (!approval) throw Error("Missing approval ID");
+    s.setKv("approval:" + approval, {
+      ...task,
+      approval,
+      channel: office ? policy.channel : policy.accounts,
+    });
+    await reply("We have requested approval and will follow up.");
+    return remember({ status: "deferred", summary: "Awaiting approval" });
+  }
+  return remember(await finish(task, true));
+  async function finish(task: any, allowed: boolean) {
+    const { tool, args, order, amount, approval, week } = task;
+    const close = () => {
+      if (approval) s.setKv("approval:" + approval, { ...task, closed: true });
+    };
+    if (!allowed) {
+      const out = await reply(
+        "The request was declined after review.",
+        "solved",
+        "denied",
+      );
+      close();
+      return out;
+    }
+    if (amount) {
+      const b = await call("payments_get", { order_id: order });
+      if (
+        !Number.isSafeInteger(b.remaining) ||
+        amount > b.remaining ||
+        (b.order_id && b.order_id !== order) ||
+        s.getKv("paid:" + order)
+      ) {
+        const out = await reply(
+          "We need to review the previous adjustments before proceeding.",
+          "pending",
+          "balance",
+        );
+        close();
+        return out;
+      }
+    }
+    const result = await call(tool, args, amount ? order : id);
+    if (amount) s.setKv("paid:" + order, true);
+    if (result?.refund_id) s.setKv("refund:" + result.refund_id, id);
+    if (week)
+      s.setKv("packing:" + week, [
+        ...new Set([...(s.getKv<string[]>("packing:" + week) ?? []), id]),
+      ]);
+    const out = await reply(
+      amount
+        ? "We've processed your " +
+            (tool === "payments_refund" ? "refund" : "store credit") +
+            " of €" +
+            (amount / 100).toFixed(2) +
+            "."
+        : "We've updated your " +
+            (tool === "orders_update_address" ? "address" : "subscription") +
+            (week ? " for " + week : "") +
+            ".",
+      "solved",
+      "complete",
+    );
+    close();
+    return out;
+  }
+}
